@@ -39,8 +39,7 @@ class ModelStackWithSoundFlags;
 /// interface to the rest of the system when displaying information about the underlying modulation state.
 class ModControllable {
 public:
-	ModControllable() = default;
-	virtual ~ModControllable() = default;
+	ModControllable();
 	virtual bool modEncoderButtonAction(uint8_t whichModEncoder, bool on, ModelStackWithThreeMainThings* modelStack) {
 		return false;
 	} // Returns whether Instrument was changed
@@ -48,11 +47,10 @@ public:
 	virtual ModelStackWithAutoParam*
 	getParamFromModEncoder(int32_t whichModEncoder, ModelStackWithThreeMainThings* modelStack,
 	                       bool allowCreation = true); // Check that autoParam isn't NULL, after calling this.
-
-	/// Check that autoParam isn't NULL, after calling this
-	virtual ModelStackWithAutoParam* getParamFromMIDIKnob(MIDIKnob& knob, ModelStackWithThreeMainThings* modelStack);
-
-	virtual uint8_t* getModKnobMode(); // Return NULL if different modes not supported
+	virtual ModelStackWithAutoParam* getParamFromMIDIKnob(
+	    MIDIKnob* knob,
+	    ModelStackWithThreeMainThings* modelStack); // Check that autoParam isn't NULL, after calling this
+	virtual uint8_t* getModKnobMode();              // Return NULL if different modes not supported
 	virtual bool isKit() { return false; }
 	virtual bool isSong() { return false; }
 	virtual bool isEditingComp() { return false; }
@@ -68,10 +66,10 @@ public:
 		return ActionResult::NOT_DEALT_WITH;
 	}
 	virtual bool allowNoteTails(ModelStackWithSoundFlags* modelStack, bool disregardSampleLoop = false) { return true; }
-	virtual void polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t expressionDimension,
+	virtual void polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t whichExpressionDimension,
 	                                                      int32_t channelOrNoteNumber,
 	                                                      MIDICharacteristic whichCharacteristic) {}
-	virtual void monophonicExpressionEvent(int32_t newValue, int32_t expressionDimension) {}
+	virtual void monophonicExpressionEvent(int32_t newValue, int32_t whichExpressionDimension) {}
 
 protected:
 	/// What kind of unpatched parameters this ModControllable uses.

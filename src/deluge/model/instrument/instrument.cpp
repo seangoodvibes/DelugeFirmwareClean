@@ -29,6 +29,12 @@
 #include <cstring>
 #include <new>
 
+Instrument::Instrument(OutputType newType) : Output(newType) {
+	editedByUser = false;
+	existsOnCard = false;
+	defaultVelocity = FlashStorage::defaultVelocity;
+}
+
 /*
 Instrument::~Instrument() {
     // Arrangement-only Clips won't get deallocated here - that'll happen from the Song.
@@ -147,7 +153,7 @@ Clip* Instrument::createNewClipForArrangementRecording(ModelStack* modelStack) {
 	// Allocate memory for Clip
 	void* clipMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(InstrumentClip));
 	if (!clipMemory) {
-		return nullptr;
+		return NULL;
 	}
 
 	ParamManager newParamManager;
@@ -161,7 +167,7 @@ Clip* Instrument::createNewClipForArrangementRecording(ModelStack* modelStack) {
 
 		if (error != Error::NONE) {
 			delugeDealloc(clipMemory);
-			return nullptr;
+			return NULL;
 		}
 	}
 	else if (type == OutputType::CV) {
@@ -185,10 +191,10 @@ Clip* Instrument::createNewClipForArrangementRecording(ModelStack* modelStack) {
 
 Error Instrument::setupDefaultAudioFileDir() {
 	char const* dirPathChars = dirPath.get();
-	auto result =
-	    audioFileManager.setupAlternateAudioFileDir(audioFileManager.alternateAudioFileLoadPath, dirPathChars, name);
-	if (!result.has_value()) {
-		return result.error();
+	Error error =
+	    audioFileManager.setupAlternateAudioFileDir(&audioFileManager.alternateAudioFileLoadPath, dirPathChars, &name);
+	if (error != Error::NONE) {
+		return error;
 	}
 
 	// TODO: (Kate) Why is OutputType getting converted to ThingType here???

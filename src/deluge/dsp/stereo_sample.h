@@ -23,13 +23,6 @@
 #include "util/functions.h"
 
 struct StereoSample {
-	[[gnu::always_inline]] static constexpr StereoSample fromMono(q31_t sampleValue) {
-		return StereoSample{
-		    .l = sampleValue,
-		    .r = sampleValue,
-		};
-	}
-
 	[[gnu::always_inline]] void addMono(q31_t sampleValue) {
 		l += sampleValue;
 		r += sampleValue;
@@ -52,6 +45,7 @@ struct StereoSample {
 		    .r = r + rhs.r,
 		};
 	}
+
 	[[gnu::always_inline]] constexpr StereoSample& operator+=(const StereoSample& rhs) {
 		l = l + rhs.l;
 		r = r + rhs.r;

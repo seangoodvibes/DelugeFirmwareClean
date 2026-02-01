@@ -15,6 +15,7 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
+#include "gui/menu_item/horizontal_menu.h"
 #include "gui/ui/sound_editor.h"
 #include "processing/sound/sound.h"
 #include "string.h"
@@ -48,7 +49,7 @@ public:
 			display->setText(buffer);
 		}
 		else {
-			Submenu::drawName();
+			HorizontalMenu::drawName();
 		}
 	}
 

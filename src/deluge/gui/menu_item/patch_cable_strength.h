@@ -49,7 +49,7 @@ public:
 
 	modulation::params::Kind getParamKind();
 	uint32_t getParamIndex();
-	PatchSource getPatchSource() override;
+	virtual PatchSource getPatchSource();
 
 	// OLED Only
 	void renderOLED() override;
@@ -58,11 +58,11 @@ public:
 
 	void unlearnAction() final { MenuItemWithCCLearning::unlearnAction(); }
 	bool allowsLearnMode() final { return MenuItemWithCCLearning::allowsLearnMode(); }
-	void learnKnob(MIDICable* cable, int32_t whichKnob, int32_t modKnobMode, int32_t midiChannel) final {
-		MenuItemWithCCLearning::learnKnob(cable, whichKnob, modKnobMode, midiChannel);
+	void learnKnob(MIDIDevice* fromDevice, int32_t whichKnob, int32_t modKnobMode, int32_t midiChannel) final {
+		MenuItemWithCCLearning::learnKnob(fromDevice, whichKnob, modKnobMode, midiChannel);
 	};
 
-	ModelStackWithAutoParam* getModelStackWithParam(void* memory) override;
+	virtual ModelStackWithAutoParam* getModelStackWithParam(void* memory);
 
 	/// Used when scrolling horizontally to briefly catch on min / max decimal number edit position
 	uint32_t delayHorizontalScrollUntil = 0;

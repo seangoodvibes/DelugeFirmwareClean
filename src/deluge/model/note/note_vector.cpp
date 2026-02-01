@@ -24,7 +24,7 @@ NoteVector::NoteVector() : OrderedResizeableArrayWith32bitKey(sizeof(Note)) {
 
 Note* NoteVector::getElement(int32_t index) {
 	if (index < 0 || index >= getNumElements()) {
-		return nullptr;
+		return NULL;
 	}
 	return (Note*)getElementAddress(index);
 }

@@ -16,11 +16,8 @@
  */
 
 #include "definitions_cxx.hpp"
-#include "fatfs.hpp"
 #include "hid/button.h"
 #include "model/sample/sample.h"
-#include "util/try.h"
-#include <ranges>
 #undef __GNU_VISIBLE
 #define __GNU_VISIBLE 1 // Makes strcasestr visible. Might already be the reason for the define above
 #include "extern.h"
@@ -263,7 +260,7 @@ void SampleBrowser::exitAndNeverDeleteDrum() {
 
 // Will "delete drum if possible".
 void SampleBrowser::exitAction() {
-	UI* redrawUI = nullptr;
+	UI* redrawUI = NULL;
 
 	display->setNextTransitionDirection(-1);
 	if (!isUIOpen(&soundEditor)) {
@@ -430,7 +427,7 @@ ActionResult SampleBrowser::buttonAction(deluge::hid::Button b, bool on, bool in
 						return ActionResult::DEALT_WITH;
 					}
 
-					bool allFine = audioFileManager.releaseSampleAtFilePath(filePath);
+					bool allFine = audioFileManager.tryToDeleteAudioFileFromMemoryIfItExists(filePath.get());
 
 					if (!allFine) {
 						display->displayPopup(
@@ -748,7 +745,7 @@ Error SampleBrowser::claimAudioFileForInstrument(bool makeWaveTableWorkAtAllCost
 	soundEditor.cutSound();
 
 	AudioFileHolder* holder = soundEditor.getCurrentAudioFileHolder();
-	holder->setAudioFile(nullptr);
+	holder->setAudioFile(NULL);
 	Error error = getCurrentFilePath(&holder->filePath);
 	if (error != Error::NONE) {
 		return error;
@@ -762,7 +759,7 @@ Error SampleBrowser::claimAudioFileForAudioClip() {
 	soundEditor.cutSound();
 
 	AudioFileHolder* holder = soundEditor.getCurrentAudioFileHolder();
-	holder->setAudioFile(nullptr);
+	holder->setAudioFile(NULL);
 	Error error = getCurrentFilePath(&holder->filePath);
 	if (error != Error::NONE) {
 		return error;
@@ -838,7 +835,7 @@ removeLoadingAnimationAndGetOut:
 	// Otherwise, we're something to do with an Instrument...
 	else {
 
-		soundEditor.currentSound->killAllVoices(); // We used to only do this if osc type wasn't already SAMPLE...
+		soundEditor.currentSound->unassignAllVoices(); // We used to only do this if osc type wasn't already SAMPLE...
 
 		bool makeWaveTableWorkAtAllCosts = (mayDoWaveTable == 2) || (mayDoSingleCycle == 2)
 		                                   || (soundEditor.currentSound->getSynthMode() == SynthMode::RINGMOD);
@@ -1229,10 +1226,11 @@ bool SampleBrowser::loadAllSamplesInFolder(bool detectPitch, int32_t* getNumSamp
 		previouslyViewedFilename = currentFileItem->filename.get();
 	}
 
-	staticDIR = D_TRY_CATCH(FatFS::Directory::open(dirToLoad.get()), error, {
+	FRESULT result = f_opendir(&staticDIR, dirToLoad.get());
+	if (result != FR_OK) {
 		display->displayError(Error::SD_CARD);
 		return false;
-	});
+	}
 
 	int32_t numSamples = 0;
 
@@ -1243,17 +1241,22 @@ bool SampleBrowser::loadAllSamplesInFolder(bool detectPitch, int32_t* getNumSamp
 	if (false) {
 removeReasonsFromSamplesAndGetOut:
 		// Remove reasons from any samples we loaded in just before
-		for (Sample* thisSample : audioFileManager.sampleFiles | std::views::values) {
+		for (int32_t e = 0; e < audioFileManager.audioFiles.getNumElements(); e++) {
+			AudioFile* audioFile = (AudioFile*)audioFileManager.audioFiles.getElement(e);
 
-			// If this sample is one of the ones we loaded a moment ago...
-			if (thisSample->partOfFolderBeingLoaded) {
-				thisSample->partOfFolderBeingLoaded = false;
+			if (audioFile->type == AudioFileType::SAMPLE) {
+				Sample* thisSample = (Sample*)audioFile;
+
+				// If this sample is one of the ones we loaded a moment ago...
+				if (thisSample->partOfFolderBeingLoaded) {
+					thisSample->partOfFolderBeingLoaded = false;
 #if ALPHA_OR_BETA_VERSION
-				if (thisSample->numReasonsToBeLoaded <= 0) {
-					FREEZE_WITH_ERROR("E213"); // I put this here to try and catch an E004 Luc got
-				}
+					if (thisSample->numReasonsToBeLoaded <= 0) {
+						FREEZE_WITH_ERROR("E213"); // I put this here to try and catch an E004 Luc got
+					}
 #endif
-				thisSample->removeReason("E392"); // Remove that temporary reason we added
+					thisSample->removeReason("E392"); // Remove that temporary reason we added
+				}
 			}
 		}
 
@@ -1277,13 +1280,10 @@ removeReasonsFromSamplesAndGetOut:
 		audioFileManager.loadAnyEnqueuedClusters();
 		FilePointer thisFilePointer;
 
-		/* Read a directory item */
-		std::tie(staticFNO, thisFilePointer) = D_TRY_CATCH(staticDIR.read_and_get_filepointer(), error, {
-			break; // break on error
-		});
+		result = f_readdir_get_filepointer(&staticDIR, &staticFNO, &thisFilePointer); /* Read a directory item */
 
-		if (staticFNO.fname[0] == 0) {
-			break; // Break on end of dir
+		if (result != FR_OK || staticFNO.fname[0] == 0) {
+			break; // Break on error or end of dir
 		}
 		if (staticFNO.fname[0] == '.') {
 			continue; // Ignore dot entry
@@ -1312,17 +1312,13 @@ removeReasonsFromSamplesAndGetOut:
 
 		filePath.concatenateAtPos(staticFNO.fname, dirWithSlashLength);
 
-		// We really want to be able to pass a file pointer in here
-		auto maybeNewSample =
-		    audioFileManager.getAudioFileFromFilename(filePath, true, &thisFilePointer, AudioFileType::SAMPLE);
-
-		if (!maybeNewSample.has_value() || maybeNewSample.value() == nullptr) {
-			error = maybeNewSample.error_or(Error::NONE);
-			staticDIR.close();
+		Sample* newSample = (Sample*)audioFileManager.getAudioFileFromFilename(
+		    &filePath, true, &error, &thisFilePointer,
+		    AudioFileType::SAMPLE); // We really want to be able to pass a file pointer in here
+		if (error != Error::NONE || !newSample) {
+			f_closedir(&staticDIR);
 			goto removeReasonsFromSamplesAndGetOut;
 		}
-
-		auto* newSample = static_cast<Sample*>(maybeNewSample.value());
 
 		newSample->addReason();
 		newSample->partOfFolderBeingLoaded = true;
@@ -1341,7 +1337,7 @@ removeReasonsFromSamplesAndGetOut:
 
 		numSamples++;
 	}
-	staticDIR.close();
+	f_closedir(&staticDIR);
 
 	if (getPrefixAndDirLength) {
 		// If just one file, there's no prefix.
@@ -1369,25 +1365,31 @@ removeReasonsFromSamplesAndGetOut:
 
 	// Go through each sample in memory that was from the folder in question, adding them to our pointer list
 	int32_t sampleI = 0;
-	for (Sample* thisSample : audioFileManager.sampleFiles | std::views::values) {
-		// If this sample is one of the ones we loaded a moment ago...
-		if (thisSample->partOfFolderBeingLoaded) {
-			thisSample->partOfFolderBeingLoaded = false;
+	for (int32_t e = 0; e < audioFileManager.audioFiles.getNumElements(); e++) {
+		AudioFile* audioFile = (AudioFile*)audioFileManager.audioFiles.getElement(e);
 
-			if (discardingMIDINoteFromFile) {
-				thisSample->midiNoteFromFile = -1;
-			}
+		if (audioFile->type == AudioFileType::SAMPLE) {
 
-			if (detectPitch) {
-				thisSample->workOutMIDINote(doingSingleCycle);
-			}
+			Sample* thisSample = (Sample*)audioFile;
+			// If this sample is one of the ones we loaded a moment ago...
+			if (thisSample->partOfFolderBeingLoaded) {
+				thisSample->partOfFolderBeingLoaded = false;
 
-			*thisSamplePointer = thisSample;
-			sampleI++;
-			thisSamplePointer++;
+				if (discardingMIDINoteFromFile) {
+					thisSample->midiNoteFromFile = -1;
+				}
 
-			if (sampleI == numSamples) {
-				break; // Just for safety
+				if (detectPitch) {
+					thisSample->workOutMIDINote(doingSingleCycle);
+				}
+
+				*thisSamplePointer = thisSample;
+				sampleI++;
+				thisSamplePointer++;
+
+				if (sampleI == numSamples) {
+					break; // Just for safety
+				}
 			}
 		}
 	}
@@ -1667,7 +1669,7 @@ doReturnFalse:
 	// If we now want more than one range, be efficient by getting our array of ranges to pre-allocate all the memory
 	// it's going to use
 	if (numSamples > 1) {
-		soundEditor.currentSound->killAllVoices();
+		soundEditor.currentSound->unassignAllVoices();
 		AudioEngine::audioRoutineLocked = true;
 		bool success = soundEditor.currentSource->ranges.ensureEnoughSpaceAllocated(numSamples - 1);
 		AudioEngine::audioRoutineLocked = false;
@@ -1752,7 +1754,7 @@ skipOctaveCorrection:
 	int32_t numWithResultingLoopEndPoints = 0;
 
 	if (soundEditor.currentSource->oscType != OscType::SAMPLE) {
-		soundEditor.currentSound->killAllVoices();
+		soundEditor.currentSound->unassignAllVoices();
 		soundEditor.currentSource->setOscType(OscType::SAMPLE);
 	}
 
@@ -1882,7 +1884,7 @@ bool SampleBrowser::importFolderAsKit() {
 	Sample** sortArea;
 
 	int32_t prefixAndDirLength;
-	bool success = loadAllSamplesInFolder(false, &numSamples, &sortArea, nullptr, &prefixAndDirLength);
+	bool success = loadAllSamplesInFolder(false, &numSamples, &sortArea, NULL, &prefixAndDirLength);
 
 	if (!success) {
 doReturnFalse:
@@ -1913,14 +1915,14 @@ doReturnFalse:
 				range = source->getOrCreateFirstRange();
 				if (!range) {
 getOut:
-					staticDIR.close();
+					f_closedir(&staticDIR);
 					display->displayError(Error::INSUFFICIENT_RAM);
 					goto doReturnFalse;
 				}
 
 				// Ensure osc type is "sample". For the later drums, calling setupAsSample() does this same thing
 				if (soundEditor.currentSource->oscType != OscType::SAMPLE) {
-					soundEditor.currentSound->killAllVoices();
+					soundEditor.currentSound->unassignAllVoices();
 					soundEditor.currentSource->setOscType(OscType::SAMPLE);
 				}
 
@@ -1939,7 +1941,7 @@ getOut:
 					// getCurrentClip(), false);
 				}
 
-				drum->killAllVoices();
+				drum->unassignAllVoices();
 			}
 
 			// Or, for subsequent samples...
@@ -1977,7 +1979,7 @@ getOut:
 			}
 
 			AudioFileHolder* holder = range->getAudioFileHolder();
-			holder->setAudioFile(nullptr);
+			holder->setAudioFile(NULL);
 			holder->filePath.set(&thisSample->filePath);
 			holder->setAudioFile(thisSample, source->sampleControls.isCurrentlyReversed(), true);
 

@@ -427,10 +427,9 @@ constexpr char const* paramNameForFileConst(Kind const kind, ParamType const par
 
 		case UNPATCHED_PITCH_ADJUST:
 			return "pitchAdjust";
-
-		// explicit fallthrough cases
-		case UNPATCHED_TEMPO: // nothing, really?
-		case UNPATCHED_GLOBAL_MAX_NUM:;
+		case UNPATCHED_GLOBAL_MAX_NUM:
+		    // Intentional fallthrough, not handled
+		    ;
 		}
 	}
 

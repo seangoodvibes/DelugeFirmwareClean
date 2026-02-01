@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2014-2023 Synthstrom Audible Limited
+ * Copyright (c) 2025 Mark Adams
  *
  * This file is part of The Synthstrom Audible Deluge Firmware.
  *
@@ -24,9 +24,9 @@ namespace deluge::gui::menu_item::midi {
 class ReceiveClock final : public Toggle {
 public:
 	using Toggle::Toggle;
-	void readCurrentValue() override { this->setValue(soundEditor.currentMIDICable->receiveClock); }
+	void readCurrentValue() override { this->setValue(soundEditor.currentMIDIDevice->receiveClock); }
 	void writeCurrentValue() override {
-		soundEditor.currentMIDICable->receiveClock = this->getValue();
+		soundEditor.currentMIDIDevice->receiveClock = this->getValue();
 		MIDIDeviceManager::anyChangesToSave = true;
 	}
 };

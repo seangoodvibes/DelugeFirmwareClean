@@ -27,18 +27,18 @@ public:
 	SlotBrowser() = default;
 
 	// 7SEG ONLY
-	void focusRegained() override;
-	ActionResult horizontalEncoderAction(int32_t offset) override;
+	void focusRegained();
+	ActionResult horizontalEncoderAction(int32_t offset);
 
 	Error getCurrentFilePath(String* path) override;
 
 protected:
 	Error beginSlotSession(bool shouldDrawKeys = true, bool allowIfNoFolder = false);
-	void processBackspace() override;
+	void processBackspace();
 	// bool predictExtendedText();
 	virtual void predictExtendedTextFromMemory() {}
 	void convertToPrefixFormatIfPossible();
-	void enterKeyPress() override;
+	void enterKeyPress();
 	Error getCurrentFilenameWithoutExtension(String* filename);
 
 	static bool currentFileHasSuffixFormatNameImplied;

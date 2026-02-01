@@ -38,6 +38,7 @@
 #include "processing/sound/sound_drum.h"
 #include "processing/source.h"
 #include "processing/stem_export/stem_export.h"
+#include "scheduler_api.h"
 #include "storage/audio/audio_file_manager.h"
 #include "storage/multi_range/multisample_range.h"
 #include "storage/storage_manager.h"
@@ -57,7 +58,7 @@ void oledRoutine();
 
 AudioRecorder::AudioRecorder() {
 	recordingSource = AudioInputChannel::NONE;
-	recorder = nullptr;
+	recorder = NULL;
 }
 
 bool AudioRecorder::getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) {
@@ -209,7 +210,7 @@ void AudioRecorder::process() {
 
 			else {
 				// We want to attach that Sample to a Source right away...
-				soundEditor.currentSound->killAllVoices();
+				soundEditor.currentSound->unassignAllVoices();
 				soundEditor.currentSource->setOscType(OscType::SAMPLE);
 				soundEditor.currentMultiRange->getAudioFileHolder()->filePath.set(&recorder->sample->filePath);
 				soundEditor.currentMultiRange->getAudioFileHolder()->setAudioFile(
@@ -252,7 +253,7 @@ void AudioRecorder::finishRecording() {
 
 	AudioEngine::discardRecorder(recorder);
 
-	recorder = nullptr;
+	recorder = NULL;
 	recordingSource = AudioInputChannel::NONE;
 	display->removeLoadingAnimation();
 }

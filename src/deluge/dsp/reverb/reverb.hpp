@@ -10,7 +10,7 @@
 
 namespace deluge::dsp {
 
-class [[gnu::hot]] Reverb : reverb::Base {
+class Reverb : reverb::Base {
 public:
 	enum class Model {
 		FREEVERB = 0, // Freeverb is the original
@@ -88,17 +88,17 @@ public:
 
 	[[nodiscard]] float getWidth() const override { return base_->getWidth(); };
 
-	void setHPF(float f) override {
+	virtual void setHPF(float f) {
 		hpf_ = f;
 		base_->setHPF(f);
 	}
-	[[nodiscard]] float getHPF() const override { return base_->getHPF(); }
+	[[nodiscard]] virtual float getHPF() const { return base_->getHPF(); }
 
-	void setLPF(float f) override {
+	virtual void setLPF(float f) {
 		lpf_ = f;
 		base_->setLPF(f);
 	}
-	[[nodiscard]] float getLPF() const override { return base_->getLPF(); }
+	[[nodiscard]] virtual float getLPF() const { return base_->getLPF(); }
 
 	template <typename T>
 	constexpr T& reverb_as() {

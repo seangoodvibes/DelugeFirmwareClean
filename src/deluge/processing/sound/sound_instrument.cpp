@@ -17,13 +17,13 @@
 
 #include "processing/sound/sound_instrument.h"
 #include "definitions_cxx.hpp"
-#include "dsp/stereo_sample.h"
 #include "gui/views/view.h"
 #include "model/clip/instrument_clip.h"
 #include "model/model_stack.h"
 #include "model/note/note_row.h"
 #include "model/song/song.h"
 #include "model/voice/voice.h"
+#include "model/voice/voice_vector.h"
 #include "modulation/arpeggiator.h"
 #include "modulation/params/param_manager.h"
 #include "modulation/params/param_set.h"
@@ -61,13 +61,12 @@ bool SoundInstrument::writeDataToFile(Serializer& writer, Clip* clipForSavingOut
 			paramManager = song->getBackedUpParamManagerPreferablyWithClip(this, NULL);
 		}
 		else {
-			paramManager = nullptr;
+			paramManager = NULL;
 		}
 	}
 
-	Sound::writeToFile(writer, clipForSavingOutputOnly == nullptr, paramManager,
-	                   clipForSavingOutputOnly ? &((InstrumentClip*)clipForSavingOutputOnly)->arpSettings : nullptr,
-	                   NULL);
+	Sound::writeToFile(writer, clipForSavingOutputOnly == NULL, paramManager,
+	                   clipForSavingOutputOnly ? &((InstrumentClip*)clipForSavingOutputOnly)->arpSettings : NULL, NULL);
 
 	MelodicInstrument::writeMelodicInstrumentTagsToFile(writer, clipForSavingOutputOnly, song);
 
@@ -86,12 +85,12 @@ Error SoundInstrument::readFromFile(Deserializer& reader, Song* song, Clip* clip
 }
 
 void SoundInstrument::cutAllSound() {
-	Sound::killAllVoices();
+	Sound::unassignAllVoices();
 }
 
-void SoundInstrument::renderOutput(ModelStack* modelStack, std::span<StereoSample> output, int32_t* reverbBuffer,
-                                   int32_t reverbAmountAdjust, int32_t sideChainHitPending,
-                                   bool shouldLimitDelayFeedback, bool isClipActive) {
+void SoundInstrument::renderOutput(ModelStack* modelStack, StereoSample* startPos, StereoSample* endPos,
+                                   int32_t numSamples, int32_t* reverbBuffer, int32_t reverbAmountAdjust,
+                                   int32_t sideChainHitPending, bool shouldLimitDelayFeedback, bool isClipActive) {
 	// this should only happen in the rare case that this is called while replacing an instrument but after the clips
 	// have been cleared
 	if (!activeClip) [[unlikely]] {
@@ -106,8 +105,8 @@ void SoundInstrument::renderOutput(ModelStack* modelStack, std::span<StereoSampl
 		compressor.gainReduction = 0;
 	}
 	else {
-		Sound::render(modelStackWithThreeMainThings, output, reverbBuffer, sideChainHitPending, reverbAmountAdjust,
-		              shouldLimitDelayFeedback, kMaxSampleValue, recorder);
+		Sound::render(modelStackWithThreeMainThings, startPos, numSamples, reverbBuffer, sideChainHitPending,
+		              reverbAmountAdjust, shouldLimitDelayFeedback, kMaxSampleValue, recorder);
 	}
 
 	if (playbackHandler.isEitherClockActive() && !playbackHandler.ticksLeftInCountIn && isClipActive) {
@@ -126,7 +125,7 @@ void SoundInstrument::renderOutput(ModelStack* modelStack, std::span<StereoSampl
 		}
 		if (anyInterpolating) {
 yesTickParamManagerForClip:
-			modelStackWithThreeMainThings->paramManager->toForTimeline()->tickSamples(output.size(),
+			modelStackWithThreeMainThings->paramManager->toForTimeline()->tickSamples(numSamples,
 			                                                                          modelStackWithThreeMainThings);
 		}
 		else {
@@ -193,7 +192,7 @@ yesTickParamManagerForClip:
 			if (result) {
 				modelStackWithThreeMainThings->setNoteRow(thisNoteRow, thisNoteRow->y);
 				modelStackWithThreeMainThings->paramManager = &thisNoteRow->paramManager;
-				thisNoteRow->paramManager.tickSamples(output.size(), modelStackWithThreeMainThings);
+				thisNoteRow->paramManager.tickSamples(numSamples, modelStackWithThreeMainThings);
 			}
 		}
 	}
@@ -262,7 +261,7 @@ bool SoundInstrument::setActiveClip(ModelStackWithTimelineCounter* modelStack, P
 
 		if (modelStack) {
 			ParamManager* paramManager = &modelStack->getTimelineCounter()->paramManager;
-			patcher.performInitialPatching(*this, *paramManager);
+			patcher.performInitialPatching(this, paramManager);
 
 			// Grab mono expression params
 			ExpressionParamSet* expressionParams = paramManager->getExpressionParamSet();
@@ -276,7 +275,7 @@ bool SoundInstrument::setActiveClip(ModelStackWithTimelineCounter* modelStack, P
 					monophonicExpressionValues[i] = 0;
 				}
 			}
-			expressionSourcesChangedAtSynthLevel.set();
+			whichExpressionSourcesChangedAtSynthLevel = (1 << kNumExpressionDimensions) - 1;
 		}
 	}
 	return clipChanged;
@@ -284,7 +283,7 @@ bool SoundInstrument::setActiveClip(ModelStackWithTimelineCounter* modelStack, P
 
 void SoundInstrument::setupWithoutActiveClip(ModelStack* modelStack) {
 
-	ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(nullptr);
+	ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(NULL);
 
 	setupPatching(modelStackWithTimelineCounter);
 
@@ -293,13 +292,13 @@ void SoundInstrument::setupWithoutActiveClip(ModelStack* modelStack) {
 	if (!paramManager) {
 		FREEZE_WITH_ERROR("E173");
 	}
-	patcher.performInitialPatching(*this, *paramManager);
+	patcher.performInitialPatching(this, paramManager);
 
 	// Clear mono expression params
 	for (int32_t i = 0; i < kNumExpressionDimensions; i++) {
 		monophonicExpressionValues[i] = 0;
 	}
-	expressionSourcesChangedAtSynthLevel.set();
+	whichExpressionSourcesChangedAtSynthLevel = (1 << kNumExpressionDimensions) - 1;
 
 	Instrument::setupWithoutActiveClip(modelStack);
 }
@@ -318,26 +317,32 @@ void SoundInstrument::deleteBackedUpParamManagers(Song* song) {
 
 extern bool expressionValueChangesMustBeDoneSmoothly;
 
-void SoundInstrument::monophonicExpressionEvent(int32_t newValue, int32_t expressionDimension) {
-	expressionSourcesChangedAtSynthLevel[expressionDimension] = true;
-	monophonicExpressionValues[expressionDimension] = newValue;
+void SoundInstrument::monophonicExpressionEvent(int32_t newValue, int32_t whichExpressionDimension) {
+	whichExpressionSourcesChangedAtSynthLevel |= 1 << whichExpressionDimension;
+	monophonicExpressionValues[whichExpressionDimension] = newValue;
 }
 
 // Alternative to what's in the NonAudioInstrument:: implementation, which would almost work here, but we cut corner for
 // Sound by avoiding going through the Arp and just talk directly to the Voices. (Despite my having made it now actually
 // need to talk to the Arp too, as below...) Note, this virtual function actually overrides/implements from two base
 // classes - MelodicInstrument and ModControllable.
-void SoundInstrument::polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t expressionDimension,
+void SoundInstrument::polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t whichExpressionDimension,
                                                                int32_t channelOrNoteNumber,
                                                                MIDICharacteristic whichCharacteristic) {
-	int32_t s = expressionDimension + util::to_underlying(PatchSource::X);
-	for (const auto& voice : this->voices()) {
-		if (voice->inputCharacteristics[util::to_underlying(whichCharacteristic)] == channelOrNoteNumber) {
+	int32_t s = whichExpressionDimension + util::to_underlying(PatchSource::X);
+
+	// sourcesChanged |= 1 << s; // We'd ideally not want to apply this to all voices though...
+
+	int32_t ends[2];
+	AudioEngine::activeVoices.getRangeForSound(this, ends);
+	for (int32_t v = ends[0]; v < ends[1]; v++) {
+		Voice* thisVoice = AudioEngine::activeVoices.getVoice(v);
+		if (thisVoice->inputCharacteristics[util::to_underlying(whichCharacteristic)] == channelOrNoteNumber) {
 			if (expressionValueChangesMustBeDoneSmoothly) {
-				voice->expressionEventSmooth(newValue, s);
+				thisVoice->expressionEventSmooth(newValue, s);
 			}
 			else {
-				voice->expressionEventImmediate(*this, newValue, s);
+				thisVoice->expressionEventImmediate(this, newValue, s);
 			}
 		}
 	}
@@ -359,13 +364,13 @@ void SoundInstrument::polyphonicExpressionEventOnChannelOrNote(int32_t newValue,
 lookAtArpNote:
 		ArpNote* arpNote = (ArpNote*)arpeggiator.notes.getElementAddress(n);
 		if (arpNote->inputCharacteristics[util::to_underlying(whichCharacteristic)] == channelOrNoteNumber) {
-			arpNote->mpeValues[expressionDimension] = newValue >> 16;
+			arpNote->mpeValues[whichExpressionDimension] = newValue >> 16;
 		}
 	}
 
 	// Let the Sound know about this polyphonic expression event
 	// The Sound class will use it to send MIDI out (if enabled in the sound config)
-	Sound::polyphonicExpressionEventOnChannelOrNote(newValue, expressionDimension, channelOrNoteNumber,
+	Sound::polyphonicExpressionEventOnChannelOrNote(newValue, whichExpressionDimension, channelOrNoteNumber,
 	                                                whichCharacteristic);
 }
 
@@ -483,15 +488,18 @@ bool SoundInstrument::noteIsOn(int32_t noteCode, bool resetTimeEntered) {
 		return (arpNote->inputCharacteristics[util::to_underlying(MIDICharacteristic::NOTE)] == noteCode);
 	}
 
-	if (!hasActiveVoices()) {
+	if (!numVoicesAssigned) {
 		return false;
 	}
 
-	for (const auto& voice : this->voices()) {
-		if ((voice->noteCodeAfterArpeggiation == noteCode)
-		    && voice->envelopes[0].state < EnvelopeStage::RELEASE) { // Ignore releasing notes. Is this right?
+	int32_t ends[2];
+	AudioEngine::activeVoices.getRangeForSound(this, ends);
+	for (int32_t v = ends[0]; v < ends[1]; v++) {
+		Voice* thisVoice = AudioEngine::activeVoices.getVoice(v);
+		if ((thisVoice->noteCodeAfterArpeggiation == noteCode)
+		    && thisVoice->envelopes[0].state < EnvelopeStage::RELEASE) { // Ignore releasing notes. Is this right?
 			if (resetTimeEntered) {
-				voice->envelopes[0].resetTimeEntered();
+				thisVoice->envelopes[0].resetTimeEntered();
 			}
 			return true;
 		}

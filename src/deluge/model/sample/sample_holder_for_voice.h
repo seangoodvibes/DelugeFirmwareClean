@@ -25,11 +25,11 @@ class Source;
 class SampleHolderForVoice final : public SampleHolder {
 public:
 	SampleHolderForVoice();
-	~SampleHolderForVoice() override;
-	void unassignAllClusterReasons(bool beingDestructed = false) override;
+	~SampleHolderForVoice();
+	void unassignAllClusterReasons(bool beingDestructed = false);
 	void setCents(int32_t newCents);
 	void recalculateFineTuner();
-	void claimClusterReasons(bool reversed, int32_t clusterLoadInstruction = CLUSTER_ENQUEUE) override;
+	void claimClusterReasons(bool reversed, int32_t clusterLoadInstruction = CLUSTER_ENQUEUE);
 	void setTransposeAccordingToSamplePitch(bool minimizeOctaves = false, bool doingSingleCycle = false,
 	                                        bool rangeCoversJustOneNote = false, bool thatOneNote = 0);
 	uint32_t getMSecLimit(Source* source);
@@ -56,5 +56,5 @@ public:
 	[[nodiscard]] uint32_t loopLength() const { return loopEndPos - loopStartPos; }
 
 protected:
-	void sampleBeenSet(bool reversed, bool manuallySelected) override;
+	void sampleBeenSet(bool reversed, bool manuallySelected);
 };

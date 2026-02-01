@@ -131,6 +131,7 @@ static void relocateSDRAMSection(uint32_t* start, uint32_t* end) {
 void resetprg(void) {
 	emptySection(&__frunk_bss_start, &__frunk_bss_end);
 	emptySection(&__sdram_bss_start, &__sdram_bss_end);
+
 	// Enable all modules' clocks --------------------------------------------------------------
 	STB_Init();
 	// SDRAM pin mux ------------------------------------------------------------------

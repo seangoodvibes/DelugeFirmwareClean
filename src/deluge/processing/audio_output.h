@@ -19,6 +19,7 @@
 
 #include "definitions_cxx.hpp"
 #include "gui/ui/ui.h"
+#include "hid/display/display.h"
 #include "model/global_effectable/global_effectable_for_clip.h"
 #include "model/output.h"
 #include "modulation/envelope.h"
@@ -37,18 +38,18 @@ char const* aoModeToString(AudioOutputMode mode);
 class AudioOutput final : public Output, public GlobalEffectableForClip {
 public:
 	AudioOutput();
-	~AudioOutput() override;
-	void cloneFrom(ModControllableAudio* other) override;
+	virtual ~AudioOutput();
+	void cloneFrom(ModControllableAudio* other);
 
-	void renderOutput(ModelStack* modelStack, std::span<StereoSample> buffer, int32_t* reverbBuffer,
-	                  int32_t reverbAmountAdjust, int32_t sideChainHitPending, bool shouldLimitDelayFeedback,
-	                  bool isClipActive) override;
+	void renderOutput(ModelStack* modelStack, StereoSample* startPos, StereoSample* endPos, int32_t numSamples,
+	                  int32_t* reverbBuffer, int32_t reverbAmountAdjust, int32_t sideChainHitPending,
+	                  bool shouldLimitDelayFeedback, bool isClipActive);
 
-	bool renderGlobalEffectableForClip(ModelStackWithTimelineCounter* modelStack,
-	                                   std::span<StereoSample> globalEffectableBuffer, int32_t* bufferToTransferTo,
-	                                   int32_t* reverbBuffer, int32_t reverbAmountAdjust, int32_t sideChainHitPending,
+	bool renderGlobalEffectableForClip(ModelStackWithTimelineCounter* modelStack, StereoSample* globalEffectableBuffer,
+	                                   int32_t* bufferToTransferTo, int32_t numSamples, int32_t* reverbBuffer,
+	                                   int32_t reverbAmountAdjust, int32_t sideChainHitPending,
 	                                   bool shouldLimitDelayFeedback, bool isClipActive, int32_t pitchAdjust,
-	                                   int32_t amplitudeAtStart, int32_t amplitudeAtEnd) override;
+	                                   int32_t amplitudeAtStart, int32_t amplitudeAtEnd);
 
 	void resetEnvelope();
 	bool matchesPreset(OutputType otherType, int32_t channel, int32_t channelSuffix, char const* otherName,
@@ -75,13 +76,14 @@ public:
 	                            int32_t* highestReverbAmountFound) override;
 
 	// A TimelineCounter is required
-	void offerReceivedCCToLearnedParams(MIDICable& cable, uint8_t channel, uint8_t ccNumber, uint8_t value,
+	void offerReceivedCCToLearnedParams(MIDIDevice* fromDevice, uint8_t channel, uint8_t ccNumber, uint8_t value,
 	                                    ModelStackWithTimelineCounter* modelStack) override {
-		ModControllableAudio::offerReceivedCCToLearnedParamsForClip(cable, channel, ccNumber, value, modelStack);
+		ModControllableAudio::offerReceivedCCToLearnedParamsForClip(fromDevice, channel, ccNumber, value, modelStack);
 	}
-	bool offerReceivedPitchBendToLearnedParams(MIDICable& cable, uint8_t channel, uint8_t data1, uint8_t data2,
+	bool offerReceivedPitchBendToLearnedParams(MIDIDevice* fromDevice, uint8_t channel, uint8_t data1, uint8_t data2,
 	                                           ModelStackWithTimelineCounter* modelStack) override {
-		return ModControllableAudio::offerReceivedPitchBendToLearnedParams(cable, channel, data1, data2, modelStack);
+		return ModControllableAudio::offerReceivedPitchBendToLearnedParams(fromDevice, channel, data1, data2,
+		                                                                   modelStack);
 	}
 
 	char const* getXMLTag() override { return "audioTrack"; }
@@ -105,55 +107,20 @@ public:
 
 	Output* getOutputRecordingFrom() { return outputRecordingFrom; }
 	void clearRecordingFrom() override { setOutputRecordingFrom(nullptr); }
-	void setOutputRecordingFrom(Output* toRecordfrom) {
-		if (toRecordfrom == this) {
-			// can happen from bad save files
-			return;
-		}
-		if (outputRecordingFrom) {
-			outputRecordingFrom->setRenderingToAudioOutput(false, nullptr);
-		}
-		outputRecordingFrom = toRecordfrom;
-		if (outputRecordingFrom) {
-			// If we are a SAMPLER or a LOOPER then we're monitoring the audio, so tell the other output that we're in
-			// charge of rendering
-			outputRecordingFrom->setRenderingToAudioOutput(mode != AudioOutputMode::player, this);
-		}
-	}
+	void setOutputRecordingFrom(Output* toRecordfrom);
 
 	ModelStackWithAutoParam* getModelStackWithParam(ModelStackWithTimelineCounter* modelStack, Clip* clip,
 	                                                int32_t paramID, deluge::modulation::params::Kind paramKind,
-	                                                bool affectEntire, bool useMenuStack) override;
-	void scrollAudioOutputMode(int offset) {
-		auto modeInt = util::to_underlying(mode);
-		modeInt = (modeInt + offset) % kNumAudioOutputModes;
-
-		mode = static_cast<AudioOutputMode>(std::clamp<int>(modeInt, 0, kNumAudioOutputModes - 1));
-		if (outputRecordingFrom) {
-			// update the output we're recording from on whether we're monitoring
-			outputRecordingFrom->setRenderingToAudioOutput(mode != AudioOutputMode::player, this);
-		}
-		renderUIsForOled(); // oled shows the type on the clip screen (including while holding a clip in song view)
-		if (display->have7SEG()) {
-			const char* type;
-			switch (mode) {
-			case AudioOutputMode::player:
-				type = "PLAY";
-				break;
-			case AudioOutputMode::sampler:
-				type = "SAMP";
-				break;
-			case AudioOutputMode::looper:
-				type = "LOOP";
-			}
-			display->displayPopup(type);
-		}
-	}
+	                                                bool affectEntire, bool useMenuStack);
+	void scrollAudioOutputMode(int offset);
 
 protected:
-	Clip* createNewClipForArrangementRecording(ModelStack* modelStack) override;
-	bool wantsToBeginArrangementRecording() override;
-	bool willRenderAsOneChannelOnlyWhichWillNeedCopying() override;
+	Clip* createNewClipForArrangementRecording(ModelStack* modelStack);
+	bool wantsToBeginArrangementRecording();
+	bool willRenderAsOneChannelOnlyWhichWillNeedCopying();
+
+	/// returns true for loopers and samplers without a file
+	bool modeAllowsMonitoring() const;
 
 	/// Which output to record from. Only valid when inputChannel is AudioInputChannel::SPECIFIC_OUTPUT.
 	Output* outputRecordingFrom{nullptr};

@@ -32,7 +32,7 @@ public:
 
 	void focusRegained() override;
 	void selectEncoderAction(int8_t offset) override;
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
+	virtual ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine);
 	void drawCurrentOption();
 	virtual bool isCurrentOptionAvailable() { return true; }
 	virtual bool acceptCurrentOption() { return false; } // If returns false, will cause UI to exit
@@ -41,7 +41,7 @@ public:
 
 	bool getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) override;
 	ActionResult padAction(int32_t x, int32_t y, int32_t velocity) override;
-	virtual bool setupAndCheckAvailability();
+	bool setupAndCheckAvailability();
 
 	virtual deluge::hid::Button getAcceptButton() { return deluge::hid::button::SELECT_ENC; }
 

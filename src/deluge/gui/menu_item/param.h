@@ -41,7 +41,7 @@ public:
 
 	uint8_t p;
 
-	ModelStackWithAutoParam* getModelStackWithParam(void* memory) override;
+	virtual ModelStackWithAutoParam* getModelStackWithParam(void* memory);
 
 protected:
 	virtual ParamSet* getParamSet() = 0;

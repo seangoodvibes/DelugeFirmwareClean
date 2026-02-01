@@ -43,24 +43,24 @@ class HorizontalMenu;
 class SampleBrowser final : public Browser {
 public:
 	SampleBrowser();
-	bool getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) override;
-	bool opened() override;
-	void focusRegained() override;
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
-	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine) override;
-	ActionResult horizontalEncoderAction(int32_t offset) override;
-	ActionResult padAction(int32_t x, int32_t y, int32_t velocity) override;
-	bool canSeeViewUnderneath() override;
+	bool getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows);
+	bool opened();
+	void focusRegained();
+	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine);
+	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine);
+	ActionResult horizontalEncoderAction(int32_t offset);
+	ActionResult padAction(int32_t x, int32_t y, int32_t velocity);
+	bool canSeeViewUnderneath();
 	Error claimAudioFileForInstrument(bool makeWaveTableWorkAtAllCosts = false);
 	Error claimAudioFileForAudioClip();
-	void scrollFinished() override;
+	void scrollFinished();
 	bool importFolderAsKit();
 	bool importFolderAsMultisamples();
-	ActionResult timerCallback() override;
+	ActionResult timerCallback();
 	bool claimCurrentFile(int32_t mayDoPitchDetection = 1, int32_t mayDoSingleCycle = 1, int32_t mayDoWaveTable = 1,
 	                      bool loadWithoutExiting = false); // 0 means no. 1 means auto. 2 means yes definitely
 	bool renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
-	                    uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], bool drawUndefinedArea = true) override;
+	                    uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], bool drawUndefinedArea = true);
 	void exitAndNeverDeleteDrum();
 
 	String lastFilePathLoaded;
@@ -73,11 +73,11 @@ public:
 	UIType getUIType() override { return UIType::SAMPLE_BROWSER; }
 
 protected:
-	void enterKeyPress() override;
-	void exitAction() override;
-	ActionResult backButtonAction() override;
-	void folderContentsReady(int32_t entryDirection) override;
-	void currentFileChanged(int32_t movementDirection) override;
+	void enterKeyPress();
+	void exitAction();
+	ActionResult backButtonAction();
+	void folderContentsReady(int32_t entryDirection);
+	void currentFileChanged(int32_t movementDirection);
 
 private:
 	void displayCurrentFilename();
@@ -85,8 +85,8 @@ private:
 	void audioFileIsNowSet();
 	bool canImportWholeKit();
 	bool loadAllSamplesInFolder(bool detectPitch, int32_t* getNumSamples, Sample*** getSortArea,
-	                            bool* getDoingSingleCycle = nullptr, int32_t* getNumCharsInPrefix = nullptr);
-	Error getCurrentFilePath(String* path) override;
+	                            bool* getDoingSingleCycle = NULL, int32_t* getNumCharsInPrefix = NULL);
+	Error getCurrentFilePath(String* path);
 	void drawKeysOverWaveform();
 	void autoDetectSideChainSending(SoundDrum* drum, Source* source, char const* fileName);
 	void possiblySetUpBlinking();

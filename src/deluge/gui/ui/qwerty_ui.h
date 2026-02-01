@@ -38,7 +38,7 @@ public:
 	static String enteredText;
 
 protected:
-	bool opened() override;
+	bool opened();
 	virtual bool predictExtendedText() { return true; } // Returns whether we're allowed that new character.
 	void drawKeys();
 	virtual void processBackspace(); // May be called in card routine

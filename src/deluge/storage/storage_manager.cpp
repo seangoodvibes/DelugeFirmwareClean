@@ -61,7 +61,7 @@ void routineForSD(void);
 
 FirmwareVersion song_firmware_version = FirmwareVersion::current();
 FILINFO staticFNO;
-FatFS::Directory staticDIR;
+DIR staticDIR;
 PLACE_SDRAM_BSS XMLSerializer smSerializer;
 PLACE_SDRAM_BSS XMLDeserializer smDeserializer;
 PLACE_SDRAM_BSS JsonSerializer smJsonSerializer;
@@ -369,7 +369,7 @@ deleteInstrumentAndGetOut:
 
 	// Check that a ParamManager was actually loaded for the Instrument, cos if not, that'd spell havoc
 	if (!song->getBackedUpParamManagerPreferablyWithClip((ModControllableAudio*)newInstrument->toModControllable(),
-	                                                     nullptr)) {
+	                                                     NULL)) {
 
 		// Prior to V2.0 (or was it only in V1.0 on the 40-pad?) Kits didn't have anything that would have caused the
 		// paramManager to be created when we read the Kit just now. So, just make one.
@@ -624,7 +624,7 @@ Instrument* StorageManager::createNewInstrument(OutputType newOutputType, ParamM
 
 	void* instrumentMemory = GeneralMemoryAllocator::get().allocMaxSpeed(instrumentSize);
 	if (!instrumentMemory) {
-		return nullptr;
+		return NULL;
 	}
 
 	Instrument* newInstrument;
@@ -638,7 +638,7 @@ Instrument* StorageManager::createNewInstrument(OutputType newOutputType, ParamM
 			if (error != Error::NONE) {
 paramManagerSetupError:
 				delugeDealloc(instrumentMemory);
-				return nullptr;
+				return NULL;
 			}
 			Sound::initParams(paramManager);
 		}
@@ -670,7 +670,7 @@ Instrument* StorageManager::createNewNonAudioInstrument(OutputType outputType, i
 	// Paul: Might make sense to put these into Internal?
 	void* instrumentMemory = GeneralMemoryAllocator::get().allocLowSpeed(size);
 	if (!instrumentMemory) { // RAM fail
-		return nullptr;
+		return NULL;
 	}
 
 	NonAudioInstrument* newInstrument;
@@ -701,7 +701,7 @@ Drum* StorageManager::createNewDrum(DrumType drumType) {
 
 	void* drumMemory = GeneralMemoryAllocator::get().allocMaxSpeed(memorySize);
 	if (!drumMemory) {
-		return nullptr;
+		return NULL;
 	}
 
 	Drum* newDrum;
@@ -816,8 +816,8 @@ FileReader::~FileReader() {
 
 void FileReader::resetReader() {
 	if (!memoryBased) {
-		fileReadBufferCurrentPos = Cluster::size;
-		currentReadBufferEndPos = Cluster::size;
+		fileReadBufferCurrentPos = audioFileManager.clusterSize;
+		currentReadBufferEndPos = audioFileManager.clusterSize;
 	}
 	else {
 		fileReadBufferCurrentPos = 0;
@@ -836,7 +836,7 @@ bool FileReader::readFileClusterIfNecessary() {
 		return !reachedBufferEnd;
 	}
 	// Load next Cluster if necessary
-	if (fileReadBufferCurrentPos >= Cluster::size) {
+	if (fileReadBufferCurrentPos >= audioFileManager.clusterSize) {
 		readCount = 0;
 		bool result = readFileCluster();
 		if (!result) {
@@ -860,7 +860,7 @@ bool FileReader::readFileCluster() {
 		return true;
 	}
 
-	FRESULT result = f_read(&readFIL, (UINT*)fileClusterBuffer, Cluster::size, &currentReadBufferEndPos);
+	FRESULT result = f_read(&readFIL, (UINT*)fileClusterBuffer, audioFileManager.clusterSize, &currentReadBufferEndPos);
 	if (result) {
 		return false;
 	}

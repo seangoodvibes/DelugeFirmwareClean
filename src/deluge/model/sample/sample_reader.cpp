@@ -18,7 +18,6 @@
 #include "model/sample/sample_reader.h"
 #include "definitions_cxx.hpp"
 #include "model/sample/sample.h"
-#include "storage/audio/audio_file.h"
 #include "storage/audio/audio_file_manager.h"
 #include "storage/cluster/cluster.h"
 
@@ -39,15 +38,14 @@ Error SampleReader::readBytesPassedErrorChecking(char* outputBuffer, int32_t num
 }
 
 Error SampleReader::readNewCluster() {
-	if (currentCluster != nullptr) {
-		audioFileManager.removeReasonFromCluster(*currentCluster, "E031");
+	if (currentCluster) {
+		audioFileManager.removeReasonFromCluster(currentCluster, "E031");
 	}
 
-	auto& sampleFile = static_cast<Sample&>(*audioFile);
-
-	currentCluster = sampleFile.clusters.getElement(currentClusterIndex)
-	                     ->getCluster(&sampleFile, currentClusterIndex, CLUSTER_LOAD_IMMEDIATELY);
-	if (currentCluster == nullptr) {
+	currentCluster = ((Sample*)audioFile)
+	                     ->clusters.getElement(currentClusterIndex)
+	                     ->getCluster((Sample*)audioFile, currentClusterIndex, CLUSTER_LOAD_IMMEDIATELY);
+	if (!currentCluster) {
 		return Error::SD_CARD; // Failed to load cluster from card
 	}
 	return Error::NONE;

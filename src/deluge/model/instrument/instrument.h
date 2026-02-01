@@ -21,7 +21,6 @@
 #include "io/midi/learned_midi.h"
 #include "model/clip/clip_instance_vector.h"
 #include "model/output.h"
-#include "storage/flash_storage.h"
 
 class StereoSample;
 class ModControllable;
@@ -44,14 +43,14 @@ class ModelStackWithThreeMainThings;
 
 class Instrument : public Output {
 public:
-	Instrument(OutputType newType) : Output(newType) {}
+	Instrument(OutputType newType);
 	// This needs to be initialized / defaulted to "SYNTHS" or "KITS" (for those Instrument types). The constructor does
 	// not do this, partly because I don't want it doing memory allocation, and also because in many cases, the function
 	// creating the object hard-sets this anyway.
 	String dirPath;
 
-	bool editedByUser = false;
-	bool existsOnCard = false;
+	bool editedByUser;
+	bool existsOnCard;
 	bool shouldHibernate{true};
 	bool matchesPreset(OutputType otherType, int32_t channel, int32_t channelSuffix, char const* otherName,
 	                   char const* otherPath) override {
@@ -73,21 +72,21 @@ public:
 
 	// virtual void writeInstrumentDataToFile(bool savingSong, char const* slotName = "presetSlot", char const*
 	// subSlotName = "presetSubSlot");
-	bool writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Song* song) override;
-	bool readTagFromFile(Deserializer& reader, char const* tagName) override;
+	bool writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Song* song);
+	bool readTagFromFile(Deserializer& reader, char const* tagName);
 
 	virtual void compensateInstrumentVolumeForResonance(ModelStackWithThreeMainThings* modelStack) {}
 	virtual bool isNoteRowStillAuditioningAsLinearRecordingEnded(NoteRow* noteRow) = 0;
 	virtual void processParamFromInputMIDIChannel(int32_t cc, int32_t newValue,
 	                                              ModelStackWithTimelineCounter* modelStack) = 0;
 
-	char const* getNameXMLTag() override { return "presetName"; }
+	char const* getNameXMLTag() { return "presetName"; }
 	virtual char const* getSlotXMLTag() { return "presetSlot"; }
 	virtual char const* getSubSlotXMLTag() { return "presetSubSlot"; }
 
 	virtual bool isAnyAuditioningHappening() = 0;
 
-	uint8_t defaultVelocity = FlashStorage::defaultVelocity;
+	uint8_t defaultVelocity;
 	LearnedMIDI midiInput;
 
 protected:

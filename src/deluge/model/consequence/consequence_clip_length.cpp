@@ -25,7 +25,7 @@ ConsequenceClipLength::ConsequenceClipLength(Clip* newClip, int32_t oldLength) {
 
 	clip = newClip;
 	lengthToRevertTo = oldLength;
-	pointerToMarkerValue = nullptr;
+	pointerToMarkerValue = NULL;
 }
 
 Error ConsequenceClipLength::revert(TimeType time, ModelStack* modelStack) {
@@ -39,7 +39,7 @@ Error ConsequenceClipLength::revert(TimeType time, ModelStack* modelStack) {
 
 	int32_t lengthBeforeRevert = clip->loopLength;
 
-	modelStack->song->setClipLength(clip, lengthToRevertTo, nullptr);
+	modelStack->song->setClipLength(clip, lengthToRevertTo, NULL);
 
 	lengthToRevertTo = lengthBeforeRevert;
 

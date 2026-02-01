@@ -21,7 +21,6 @@
 #include "modulation/params/param_set.h"
 #include "processing/engines/audio_engine.h"
 #include "storage/flash_storage.h"
-#include "util/fixedpoint.h"
 
 Metronome::Metronome() {
 	sounding = false;
@@ -35,7 +34,7 @@ void Metronome::trigger(uint32_t newPhaseIncrement) {
 	timeSinceTrigger = 0;
 }
 
-void Metronome::render(std::span<StereoSample> buffer) {
+void Metronome::render(StereoSample* buffer, uint16_t numSamples) {
 	if (!sounding) {
 		return;
 	}
@@ -52,16 +51,26 @@ void Metronome::render(std::span<StereoSample> buffer) {
 	}
 
 	q31_t high = multiply_32x32_rshift32(metronomeVolume, volumePostFX);
+	StereoSample* thisSample = buffer;
+	StereoSample* bufferEnd = buffer + numSamples;
+	do {
 
-	for (StereoSample& sample : buffer) {
-		q31_t value = (phase <= ONE_Q31) ? high : -high;
+		int32_t value;
+		if (phase < 2147483648u) {
+			value = high;
+		}
+		else {
+			value = -high;
+		}
+
 		phase += phaseIncrement;
 
-		sample.l += value;
-		sample.r += value;
-	}
+		thisSample->l += value;
+		thisSample->r += value;
 
-	timeSinceTrigger += buffer.size();
+	} while (++thisSample != bufferEnd);
+
+	timeSinceTrigger += numSamples;
 	if (timeSinceTrigger > 1000) {
 		sounding = false;
 	}

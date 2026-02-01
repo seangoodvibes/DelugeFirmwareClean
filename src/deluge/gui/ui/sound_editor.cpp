@@ -33,6 +33,7 @@
 #include "io/debug/log.h"
 #include "io/midi/midi_device.h"
 #include "io/midi/midi_engine.h"
+#include "mem_functions.h"
 #include "memory/general_memory_allocator.h"
 #include "menus.h"
 #include "model/action/action_logger.h"
@@ -45,13 +46,19 @@
 #include "model/note/note_row.h"
 #include "model/settings/runtime_feature_settings.h"
 #include "model/song/song.h"
+#include "model/voice/voice_vector.h"
+#include "modulation/params/param_set.h"
+#include "modulation/patch/patch_cable_set.h"
+#include "playback/mode/playback_mode.h"
 #include "processing/engines/audio_engine.h"
 #include "processing/sound/sound_drum.h"
 #include "processing/sound/sound_instrument.h"
 #include "processing/source.h"
 #include "storage/flash_storage.h"
 #include "storage/multi_range/multisample_range.h"
+#include "storage/storage_manager.h"
 #include "util/comparison.h"
+#include "util/functions.h"
 
 using namespace deluge;
 using namespace deluge::gui;
@@ -767,8 +774,6 @@ void SoundEditor::updatePadLightsFor(MenuItem* currentItem) {
 	                                              &sample1EndMenu, &audioClipSampleMarkerEditorMenuStart,
 	                                              &audioClipSampleMarkerEditorMenuEnd, &nameEditMenu})) {
 
-		memset(sourceShortcutBlinkFrequencies, 255, sizeof(sourceShortcutBlinkFrequencies));
-		memset(sourceShortcutBlinkColours, 0, sizeof(sourceShortcutBlinkColours));
 		paramShortcutBlinkFrequency = 3;
 
 		// Find param shortcut
@@ -871,14 +876,6 @@ bool SoundEditor::beginScreen(MenuItem* oldMenuItem) {
 	MenuItem* currentItem = getCurrentMenuItem();
 	currentItem->beginSession(oldMenuItem);
 
-	// If that didn't succeed (file browser)
-	// XXX: Why do we need to check for renameDrumUI, but not other rename UIs? either way, this should probably
-	// be a virtual function getCurrentUI()->noSoundEditor() or something.
-	if (getCurrentUI() != &soundEditor && getCurrentUI() != &sampleBrowser && getCurrentUI() != &audioRecorder
-	    && getCurrentUI() != &sampleMarkerEditor && getCurrentUI() != &renameDrumUI) {
-		return false;
-	}
-
 	if (display->haveOLED()) {
 		renderUIsForOled();
 	}
@@ -899,9 +896,14 @@ void SoundEditor::endScreen() {
 }
 
 void SoundEditor::possibleChangeToCurrentRangeDisplay() {
-	uiNeedsRendering(&instrumentClipView, 0, 0xFFFFFFFF);
-	uiNeedsRendering(&automationView, 0, 0xFFFFFFFF);
-	uiNeedsRendering(&keyboardScreen, 0xFFFFFFFF, 0);
+	RootUI* rootUI = getRootUI();
+
+	if (rootUI == &keyboardScreen) {
+		uiNeedsRendering(&keyboardScreen, 0xFFFFFFFF, 0);
+	}
+	else if (rootUI->getUIContextType() == UIType::INSTRUMENT_CLIP) {
+		uiNeedsRendering(rootUI, 0, 0xFFFFFFFF);
+	}
 }
 
 void SoundEditor::setupShortcutBlink(int32_t x, int32_t y, int32_t frequency, int32_t colour) {
@@ -1065,7 +1067,7 @@ ActionResult SoundEditor::potentialShortcutPadAction(int32_t x, int32_t y, bool 
 	}
 	else {
 		// allow automation view to handle interpolation and pad selection shortcut
-		if ((getRootUI() == &automationView) && (x == 0) && ((y == 6) || (y == 7))) {
+		if ((getRootUI() == &automationView) && (x == 0 && (y == 6) || (y == 7))) {
 			ignoreAction = true;
 		}
 	}
@@ -1418,7 +1420,7 @@ ActionResult SoundEditor::padAction(int32_t x, int32_t y, int32_t on) {
 
 			// Read active voices
 			else if (x == 14) {
-				intToString(AudioEngine::getNumVoices(), buffer);
+				intToString(AudioEngine::activeVoices.getNumElements(), buffer);
 				display->displayPopup(buffer);
 				return ActionResult::DEALT_WITH;
 			}
@@ -1496,22 +1498,22 @@ ActionResult SoundEditor::verticalEncoderAction(int32_t offset, bool inCardRouti
 	return getRootUI()->verticalEncoderAction(offset, inCardRoutine);
 }
 
-bool SoundEditor::pcReceivedForMidiLearn(MIDICable& cable, int32_t channel, int32_t program) {
+bool SoundEditor::pcReceivedForMidiLearn(MIDIDevice* fromDevice, int32_t channel, int32_t program) {
 	if (currentUIMode == UI_MODE_MIDI_LEARN && !Buttons::isShiftButtonPressed()) {
-		getCurrentMenuItem()->learnProgramChange(cable, channel, program);
+		getCurrentMenuItem()->learnProgramChange(fromDevice, channel, program);
 		return true;
 	}
 	return false;
 }
-bool SoundEditor::noteOnReceivedForMidiLearn(MIDICable& cable, int32_t channel, int32_t note, int32_t velocity) {
-	return getCurrentMenuItem()->learnNoteOn(cable, channel, note);
+bool SoundEditor::noteOnReceivedForMidiLearn(MIDIDevice* fromDevice, int32_t channel, int32_t note, int32_t velocity) {
+	return getCurrentMenuItem()->learnNoteOn(fromDevice, channel, note);
 }
 
 // Returns true if some use was made of the message here
-bool SoundEditor::midiCCReceived(MIDICable& cable, uint8_t channel, uint8_t ccNumber, uint8_t value) {
+bool SoundEditor::midiCCReceived(MIDIDevice* fromDevice, uint8_t channel, uint8_t ccNumber, uint8_t value) {
 
 	if (currentUIMode == UI_MODE_MIDI_LEARN && !Buttons::isShiftButtonPressed()) {
-		getCurrentMenuItem()->learnCC(cable, channel, ccNumber, value);
+		getCurrentMenuItem()->learnCC(fromDevice, channel, ccNumber, value);
 		return true;
 	}
 
@@ -1519,10 +1521,10 @@ bool SoundEditor::midiCCReceived(MIDICable& cable, uint8_t channel, uint8_t ccNu
 }
 
 // Returns true if some use was made of the message here
-bool SoundEditor::pitchBendReceived(MIDICable& cable, uint8_t channel, uint8_t data1, uint8_t data2) {
+bool SoundEditor::pitchBendReceived(MIDIDevice* fromDevice, uint8_t channel, uint8_t data1, uint8_t data2) {
 
 	if (currentUIMode == UI_MODE_MIDI_LEARN && !Buttons::isShiftButtonPressed()) {
-		getCurrentMenuItem()->learnKnob(&cable, 128, 0, channel);
+		getCurrentMenuItem()->learnKnob(fromDevice, 128, 0, channel);
 		return true;
 	}
 
@@ -1917,7 +1919,7 @@ void SoundEditor::cutSound() {
 		getCurrentAudioClip()->unassignVoiceSample(false);
 	}
 	else {
-		soundEditor.currentSound->killAllVoices();
+		soundEditor.currentSound->unassignAllVoices();
 	}
 }
 

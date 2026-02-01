@@ -24,8 +24,8 @@
 class DxSyxBrowser final : public Browser {
 public:
 	DxSyxBrowser();
-	bool opened() override;
-	void enterKeyPress() override;
+	bool opened();
+	void enterKeyPress();
 	Error getCurrentFilePath(String* path) override;
 	// ui
 	UIType getUIType() override { return UIType::DX_BROWSER; }

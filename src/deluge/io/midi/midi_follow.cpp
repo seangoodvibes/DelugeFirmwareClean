@@ -1,5 +1,5 @@
 /*
- * Copyright © 2014-2023 Synthstrom Audible Limited
+ * Copyright (c) 2024 Sean Ditny
  *
  * This file is part of The Synthstrom Audible Deluge Firmware.
  *
@@ -439,10 +439,6 @@ MidiFollow::getModelStackWithParamForClip(ModelStackWithTimelineCounter* modelSt
 		modelStackWithParam =
 		    getModelStackWithParamForAudioClip(modelStackWithTimelineCounter, clip, soundParamId, globalParamId);
 		break;
-	// explicit fallthrough cases
-	case OutputType::CV:
-	case OutputType::MIDI_OUT:
-	case OutputType::NONE:;
 	}
 
 	return modelStackWithParam;
@@ -629,9 +625,9 @@ void MidiFollow::removeClip(Clip* clip) {
 /// called from playback handler
 /// determines whether a note message received is midi follow relevant
 /// and should be routed to the active context for further processing
-void MidiFollow::noteMessageReceived(MIDICable& cable, bool on, int32_t channel, int32_t note, int32_t velocity,
+void MidiFollow::noteMessageReceived(MIDIDevice* fromDevice, bool on, int32_t channel, int32_t note, int32_t velocity,
                                      bool* doingMidiThru, bool shouldRecordNotesNowNow, ModelStack* modelStack) {
-	MIDIMatchType match = checkMidiFollowMatch(cable, channel);
+	MIDIMatchType match = checkMidiFollowMatch(fromDevice, channel);
 	if (match != MIDIMatchType::NO_MATCH) {
 		if (note >= 0 && note <= 127) {
 			Clip* clip;
@@ -644,22 +640,22 @@ void MidiFollow::noteMessageReceived(MIDICable& cable, bool on, int32_t channel,
 				clip = clipForLastNoteReceived[note];
 			}
 
-			sendNoteToClip(cable, clip, match, on, channel, note, velocity, doingMidiThru, shouldRecordNotesNowNow,
+			sendNoteToClip(fromDevice, clip, match, on, channel, note, velocity, doingMidiThru, shouldRecordNotesNowNow,
 			               modelStack);
 		}
 		// all notes off
 		else if (note == ALL_NOTES_OFF) {
 			for (int32_t i = 0; i <= 127; i++) {
 				if (clipForLastNoteReceived[i]) {
-					sendNoteToClip(cable, clipForLastNoteReceived[i], match, on, channel, i, velocity, doingMidiThru,
-					               shouldRecordNotesNowNow, modelStack);
+					sendNoteToClip(fromDevice, clipForLastNoteReceived[i], match, on, channel, i, velocity,
+					               doingMidiThru, shouldRecordNotesNowNow, modelStack);
 				}
 			}
 		}
 	}
 }
 
-void MidiFollow::sendNoteToClip(MIDICable& cable, Clip* clip, MIDIMatchType match, bool on, int32_t channel,
+void MidiFollow::sendNoteToClip(MIDIDevice* fromDevice, Clip* clip, MIDIMatchType match, bool on, int32_t channel,
                                 int32_t note, int32_t velocity, bool* doingMidiThru, bool shouldRecordNotesNowNow,
                                 ModelStack* modelStack) {
 
@@ -672,13 +668,13 @@ void MidiFollow::sendNoteToClip(MIDICable& cable, Clip* clip, MIDIMatchType matc
 			bool shouldRecordNotes = shouldRecordNotesNowNow && currentSong->isOutputActiveInArrangement(clip->output);
 			if (clip->output->type == OutputType::KIT) {
 				auto kit = (Kit*)clip->output;
-				kit->receivedNoteForKit(modelStackWithTimelineCounter, cable, on, channel,
+				kit->receivedNoteForKit(modelStackWithTimelineCounter, fromDevice, on, channel,
 				                        note - midiEngine.midiFollowKitRootNote, velocity, shouldRecordNotes,
 				                        doingMidiThru, (InstrumentClip*)clip);
 			}
 			else {
 				MelodicInstrument* melodicInstrument = (MelodicInstrument*)clip->output;
-				melodicInstrument->receivedNote(modelStackWithTimelineCounter, cable, on, channel, match, note,
+				melodicInstrument->receivedNote(modelStackWithTimelineCounter, fromDevice, on, channel, match, note,
 				                                velocity, shouldRecordNotes, doingMidiThru);
 			}
 			if (on) {
@@ -696,9 +692,9 @@ void MidiFollow::sendNoteToClip(MIDICable& cable, Clip* clip, MIDIMatchType matc
 /// called from playback handler
 /// determines whether a midi cc received is midi follow relevant
 /// and should be routed to the active context for further processing
-void MidiFollow::midiCCReceived(MIDICable& cable, uint8_t channel, uint8_t ccNumber, uint8_t ccValue,
+void MidiFollow::midiCCReceived(MIDIDevice* fromDevice, uint8_t channel, uint8_t ccNumber, uint8_t ccValue,
                                 bool* doingMidiThru, ModelStack* modelStack) {
-	MIDIMatchType match = checkMidiFollowMatch(cable, channel);
+	MIDIMatchType match = checkMidiFollowMatch(fromDevice, channel);
 	if (match != MIDIMatchType::NO_MATCH) {
 		// obtain clip for active context (for params that's only for the active mod controllable stack)
 		Clip* clip = getSelectedOrActiveClip();
@@ -746,12 +742,12 @@ void MidiFollow::midiCCReceived(MIDICable& cable, uint8_t channel, uint8_t ccNum
 			if (modelStackWithTimelineCounter) {
 				if (clip->output->type == OutputType::KIT) {
 					Kit* kit = (Kit*)clip->output;
-					kit->receivedCCForKit(modelStackWithTimelineCounter, cable, match, channel, ccNumber, ccValue,
+					kit->receivedCCForKit(modelStackWithTimelineCounter, fromDevice, match, channel, ccNumber, ccValue,
 					                      doingMidiThru, clip);
 				}
 				else {
 					MelodicInstrument* melodicInstrument = (MelodicInstrument*)clip->output;
-					melodicInstrument->receivedCC(modelStackWithTimelineCounter, cable, match, channel, ccNumber,
+					melodicInstrument->receivedCC(modelStackWithTimelineCounter, fromDevice, match, channel, ccNumber,
 					                              ccValue, doingMidiThru);
 				}
 			}
@@ -953,9 +949,9 @@ void MidiFollow::sendCCForMidiFollowFeedback(int32_t channel, int32_t ccNumber, 
 /// called from playback handler
 /// determines whether a pitch bend received is midi follow relevant
 /// and should be routed to the active context for further processing
-void MidiFollow::pitchBendReceived(MIDICable& cable, uint8_t channel, uint8_t data1, uint8_t data2, bool* doingMidiThru,
-                                   ModelStack* modelStack) {
-	MIDIMatchType match = checkMidiFollowMatch(cable, channel);
+void MidiFollow::pitchBendReceived(MIDIDevice* fromDevice, uint8_t channel, uint8_t data1, uint8_t data2,
+                                   bool* doingMidiThru, ModelStack* modelStack) {
+	MIDIMatchType match = checkMidiFollowMatch(fromDevice, channel);
 	if (match != MIDIMatchType::NO_MATCH) {
 		// obtain clip for active context
 		Clip* clip = getActiveClip(modelStack);
@@ -965,13 +961,13 @@ void MidiFollow::pitchBendReceived(MIDICable& cable, uint8_t channel, uint8_t da
 			if (modelStackWithTimelineCounter) {
 				if (clip->output->type == OutputType::KIT) {
 					Kit* kit = (Kit*)clip->output;
-					kit->receivedPitchBendForKit(modelStackWithTimelineCounter, cable, match, channel, data1, data2,
-					                             doingMidiThru);
+					kit->receivedPitchBendForKit(modelStackWithTimelineCounter, fromDevice, match, channel, data1,
+					                             data2, doingMidiThru);
 				}
 				else {
 					MelodicInstrument* melodicInstrument = (MelodicInstrument*)clip->output;
-					melodicInstrument->receivedPitchBend(modelStackWithTimelineCounter, cable, match, channel, data1,
-					                                     data2, doingMidiThru);
+					melodicInstrument->receivedPitchBend(modelStackWithTimelineCounter, fromDevice, match, channel,
+					                                     data1, data2, doingMidiThru);
 				}
 			}
 		}
@@ -981,9 +977,9 @@ void MidiFollow::pitchBendReceived(MIDICable& cable, uint8_t channel, uint8_t da
 /// called from playback handler
 /// determines whether aftertouch received is midi follow relevant
 /// and should be routed to the active context for further processing
-void MidiFollow::aftertouchReceived(MIDICable& cable, int32_t channel, int32_t value, int32_t noteCode,
+void MidiFollow::aftertouchReceived(MIDIDevice* fromDevice, int32_t channel, int32_t value, int32_t noteCode,
                                     bool* doingMidiThru, ModelStack* modelStack) {
-	MIDIMatchType match = checkMidiFollowMatch(cable, channel);
+	MIDIMatchType match = checkMidiFollowMatch(fromDevice, channel);
 	if (match != MIDIMatchType::NO_MATCH) {
 		// obtain clip for active context
 		Clip* clip = getActiveClip(modelStack);
@@ -993,13 +989,13 @@ void MidiFollow::aftertouchReceived(MIDICable& cable, int32_t channel, int32_t v
 			if (modelStackWithTimelineCounter) {
 				if (clip->output->type == OutputType::KIT) {
 					Kit* kit = (Kit*)clip->output;
-					kit->receivedAftertouchForKit(modelStackWithTimelineCounter, cable, match, channel, value, noteCode,
-					                              doingMidiThru);
+					kit->receivedAftertouchForKit(modelStackWithTimelineCounter, fromDevice, match, channel, value,
+					                              noteCode, doingMidiThru);
 				}
 				else {
 					MelodicInstrument* melodicInstrument = (MelodicInstrument*)clip->output;
-					melodicInstrument->receivedAftertouch(modelStackWithTimelineCounter, cable, match, channel, value,
-					                                      noteCode, doingMidiThru);
+					melodicInstrument->receivedAftertouch(modelStackWithTimelineCounter, fromDevice, match, channel,
+					                                      value, noteCode, doingMidiThru);
 				}
 			}
 		}
@@ -1008,10 +1004,10 @@ void MidiFollow::aftertouchReceived(MIDICable& cable, int32_t channel, int32_t v
 
 /// obtain match to check if device is compatible with the midi follow channel
 /// a valid match is passed through to the instruments for further evaluation
-MIDIMatchType MidiFollow::checkMidiFollowMatch(MIDICable& cable, uint8_t channel) {
+MIDIMatchType MidiFollow::checkMidiFollowMatch(MIDIDevice* fromDevice, uint8_t channel) {
 	MIDIMatchType m = MIDIMatchType::NO_MATCH;
 	for (auto i = 0; i < kNumMIDIFollowChannelTypes; i++) {
-		m = midiEngine.midiFollowChannelType[i].checkMatch(&cable, channel);
+		m = midiEngine.midiFollowChannelType[i].checkMatch(fromDevice, channel);
 		if (m != MIDIMatchType::NO_MATCH) {
 			return m;
 		}

@@ -91,8 +91,8 @@ extern uint8_t currentlyAccessingCard;
 
 extern "C" void disk_timerproc(UINT msPassed);
 
-Song* currentSong = nullptr;
-Song* preLoadedSong = nullptr;
+Song* currentSong = NULL;
+Song* preLoadedSong = NULL;
 
 bool sdRoutineLock = false;
 
@@ -457,7 +457,7 @@ void setupBlankSong() {
 	preLoadedSong->ensureAtLeastOneSessionClip();
 
 	currentSong = preLoadedSong;
-	preLoadedSong = nullptr;
+	preLoadedSong = NULL;
 
 	AudioEngine::getReverbParamsFromSong(currentSong);
 
@@ -474,27 +474,17 @@ void setupStartupSong() {
 	    startupSongMode == StartupSongMode::TEMPLATE ? defaultSongFullPath : runtimeFeatureSettings.getStartupSong();
 	String failSafePath;
 	failSafePath.concatenate("SONGS/__STARTUP_OFF_CHECK_");
-	auto size = strlen(filename) + 1;
-	// The messages we show to the user are mostly plain language, but
-	// for non-user facing errors we use codes. All messages are < 20 chars.
-	if (size > 2048) {
-		display->consoleText("Startup path too long");
-		return;
-	}
-
-	char replaced[sizeof(char) * strlen(filename) + 1]; // +1 for NULL terminator
-	replace_char(replaced, filename, '/', '_');
-	failSafePath.concatenate(replaced);
-
+	failSafePath.concatenate(replace_char(filename, '/', '_'));
 	if (StorageManager::fileExists(failSafePath.get())) {
-		// canary exists, previous boot failed?
-		display->consoleText("Startup fault F1");
-		return; // no cleanup, keep canary!
+		String msgReason;
+		msgReason.concatenate("STARTUP OFF, reason: ");
+		msgReason.concatenate(filename);
+		display->displayPopup(msgReason.get());
+		return;
 	}
 	switch (startupSongMode) {
 	case StartupSongMode::TEMPLATE: {
 		if (!StorageManager::fileExists(defaultSongFullPath)) {
-			display->consoleText("Creating template");
 			currentSong->writeTemplateSong(defaultSongFullPath);
 		}
 	}
@@ -502,41 +492,22 @@ void setupStartupSong() {
 	case StartupSongMode::LASTOPENED:
 		[[fallthrough]];
 	case StartupSongMode::LASTSAVED: {
-		// Create canary
 		FIL f;
 		if (f_open(&f, failSafePath.get(), FA_CREATE_ALWAYS | FA_WRITE) == FR_OK) {
 			f_close(&f);
 		}
 		else {
-			// Could not create canary, not a user-facing error so code is fine.
-			// We're going to skip the startup song to avoid any issues.
-			display->consoleText("Startup fault F2");
-			return; // no canary, no cleanup
+			// something wrong creating canary file, failsafe.
+			return;
 		}
-		// Handle missing song
 		if (!StorageManager::fileExists(filename)) {
-			if (startupSongMode == StartupSongMode::TEMPLATE) {
-				// we tried to create it earlier, but didn't happen?
-				display->consoleText("Startup fault F3");
-				// cleanup, this wasn't a crash
-				f_unlink(failSafePath.get());
-				return;
-			}
-			display->consoleText("Song missing");
-			// user didn't ask for the template, but if it exists let's use it instead
-			if (StorageManager::fileExists(defaultSongFullPath)) {
-				display->consoleText("Using template");
-				filename = defaultSongFullPath;
-				startupSongMode = StartupSongMode::TEMPLATE;
-			}
-			else {
-				// cleanup, this wasn't a crash
-				f_unlink(failSafePath.get());
+			filename = defaultSongFullPath;
+			if (startupSongMode == StartupSongMode::TEMPLATE || !StorageManager::fileExists(filename)) {
 				return;
 			}
 		}
-		// Load song, if we got this far!
 		void* songMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(Song));
+
 		currentSong->setSongFullPath(filename);
 		if (openUI(&loadSongUI)) {
 			loadSongUI.performLoad();
@@ -545,11 +516,6 @@ void setupStartupSong() {
 				currentSong->name.clear();
 			}
 		}
-		else {
-			// what just failed??
-			display->consoleText("Startup fault F4");
-		}
-		// ...but we got this far, cleanup
 		f_unlink(failSafePath.get());
 	} break;
 	case StartupSongMode::BLANK:
@@ -1077,7 +1043,7 @@ extern "C" void sdCardInserted(void) {
 }
 
 extern "C" void sdCardEjected(void) {
-	audioFileManager.setCardEjected();
+	audioFileManager.cardEjected = true;
 }
 
 extern "C" void loadAnyEnqueuedClustersRoutine() {
@@ -1101,15 +1067,15 @@ void deleteOldSongBeforeLoadingNew() {
 
 	currentSong->stopAllAuditioning();
 
-	AudioEngine::killAllVoices(true); // Need to do this now that we're not bothering getting the old Song's
-	                                  // Instruments detached and everything on delete
+	AudioEngine::unassignAllVoices(true); // Need to do this now that we're not bothering getting the old Song's
+	                                      // Instruments detached and everything on delete
 
-	view.activeModControllableModelStack.modControllable = nullptr;
-	view.activeModControllableModelStack.setTimelineCounter(nullptr);
-	view.activeModControllableModelStack.paramManager = nullptr;
+	view.activeModControllableModelStack.modControllable = NULL;
+	view.activeModControllableModelStack.setTimelineCounter(NULL);
+	view.activeModControllableModelStack.paramManager = NULL;
 
 	Song* toDelete = currentSong;
-	currentSong = nullptr;
+	currentSong = NULL;
 	void* toDealloc = dynamic_cast<void*>(toDelete);
 	toDelete->~Song();
 	delugeDealloc(toDelete);

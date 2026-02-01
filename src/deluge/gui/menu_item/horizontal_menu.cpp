@@ -16,8 +16,6 @@
  */
 
 #include "horizontal_menu.h"
-
-#include "etl/vector.h"
 #include "gui/ui/menus.h"
 #include "gui/views/automation_view.h"
 #include "hid/buttons.h"

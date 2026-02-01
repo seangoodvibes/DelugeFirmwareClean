@@ -30,9 +30,7 @@
 #include "modulation/arpeggiator.h"
 #include "playback/mode/session.h"
 #include "playback/playback_handler.h"
-#include <cstdint>
 #include <cstring>
-#include <ranges>
 
 bool MelodicInstrument::writeMelodicInstrumentAttributesToFile(Serializer& writer, Clip* clipForSavingOutputOnly,
                                                                Song* song) {
@@ -62,8 +60,8 @@ void MelodicInstrument::writeMelodicInstrumentTagsToFile(Serializer& writer, Cli
 		// Annoyingly, I used one-off tag names here, rather than it conforming to what the LearnedMIDI class now uses.
 		if (midiInput.containsSomething()) {
 			// Device gets written here as a tag. Channel got written above, as an attribute.
-			if (midiInput.cable) {
-				midiInput.cable->writeReferenceToFile(writer, "inputMidiDevice");
+			if (midiInput.device) {
+				midiInput.device->writeReferenceToFile(writer, "inputMidiDevice");
 			}
 		}
 	}
@@ -81,7 +79,7 @@ bool MelodicInstrument::readTagFromFile(Deserializer& reader, char const* tagNam
 		reader.exitTag();
 	}
 	else if (!strcmp(tagName, "inputMidiDevice")) {
-		midiInput.cable = MIDIDeviceManager::readDeviceReferenceFromFile(reader);
+		midiInput.device = MIDIDeviceManager::readDeviceReferenceFromFile(reader);
 		reader.exitTag();
 	}
 	else if (Instrument::readTagFromFile(reader, tagName)) {}
@@ -92,25 +90,25 @@ bool MelodicInstrument::readTagFromFile(Deserializer& reader, char const* tagNam
 	return true;
 }
 
-void MelodicInstrument::receivedNote(ModelStackWithTimelineCounter* modelStack, MIDICable& cable, bool on,
+void MelodicInstrument::receivedNote(ModelStackWithTimelineCounter* modelStack, MIDIDevice* fromDevice, bool on,
                                      int32_t midiChannel, MIDIMatchType match, int32_t note, int32_t velocity,
                                      bool shouldRecordNotes, bool* doingMidiThru) {
 	int16_t const* mpeValues = zeroMPEValues;
-	int16_t const* mpeValuesOrNull = nullptr;
+	int16_t const* mpeValuesOrNull = NULL;
 	int32_t highlightNoteValue = -1;
 	switch (match) {
 	case MIDIMatchType::NO_MATCH:
 		return;
 	case MIDIMatchType::MPE_MASTER:
 	case MIDIMatchType::MPE_MEMBER:
-		mpeValues = mpeValuesOrNull = cable.inputChannels[midiChannel].defaultInputMPEValues.data();
+		mpeValues = mpeValuesOrNull = fromDevice->defaultInputMPEValuesPerMIDIChannel[midiChannel];
 		// no break
 	case MIDIMatchType::CHANNEL:
 		// -1 means no change
 		auto* instrumentClip = (InstrumentClip*)activeClip;
 
 		ModelStackWithNoteRow* modelStackWithNoteRow =
-		    instrumentClip ? instrumentClip->getNoteRowForYNote(note, modelStack) : modelStack->addNoteRow(0, nullptr);
+		    instrumentClip ? instrumentClip->getNoteRowForYNote(note, modelStack) : modelStack->addNoteRow(0, NULL);
 
 		NoteRow* noteRow = modelStackWithNoteRow->getNoteRowAllowNull();
 
@@ -129,7 +127,7 @@ void MelodicInstrument::receivedNote(ModelStackWithTimelineCounter* modelStack, 
 			    mpeValues); // Hmm, should we really be going in here even when it's not MPE input?
 
 			// NoteRow must not already be sounding a note
-			if (!noteRow || !noteRow->sequenced) {
+			if (!noteRow || !noteRow->soundingStatus) {
 
 				if (instrumentClip) {
 
@@ -148,10 +146,8 @@ void MelodicInstrument::receivedNote(ModelStackWithTimelineCounter* modelStack, 
 						}
 						else if (currentUIMode == UI_MODE_RECORD_COUNT_IN) {
 recordingEarly:
-							earlyNotes[note] = {
-							    .velocity = static_cast<uint8_t>(velocity),
-							    .still_active = instrumentClip->allowNoteTails(modelStackWithNoteRow),
-							};
+							earlyNotes.insertElementIfNonePresent(
+							    note, velocity, instrumentClip->allowNoteTails(modelStackWithNoteRow));
 							goto justAuditionNote;
 						}
 
@@ -238,7 +234,8 @@ justAuditionNote:
 				highlightNoteValue = 0;
 			}
 			// NoteRow must already be auditioning
-			if (notesAuditioned.contains(note)) {
+			if (notesAuditioned.searchExact(note) != -1) {
+
 				if (noteRow) {
 					// If we get here, we know there is a Clip
 					if (shouldRecordNotes
@@ -283,14 +280,14 @@ justAuditionNote:
 	}
 }
 
-void MelodicInstrument::offerReceivedNote(ModelStackWithTimelineCounter* modelStack, MIDICable& cable, bool on,
+void MelodicInstrument::offerReceivedNote(ModelStackWithTimelineCounter* modelStack, MIDIDevice* fromDevice, bool on,
                                           int32_t midiChannel, int32_t note, int32_t velocity, bool shouldRecordNotes,
                                           bool* doingMidiThru) {
-	MIDIMatchType match = midiInput.checkMatch(&cable, midiChannel);
+	MIDIMatchType match = midiInput.checkMatch(fromDevice, midiChannel);
 	auto* instrumentClip = static_cast<InstrumentClip*>(activeClip);
 
 	if (match != MIDIMatchType::NO_MATCH) {
-		receivedNote(modelStack, cable, on, midiChannel, match, note, velocity, shouldRecordNotes, doingMidiThru);
+		receivedNote(modelStack, fromDevice, on, midiChannel, match, note, velocity, shouldRecordNotes, doingMidiThru);
 	}
 	// In case Norns layout is active show
 	// this ignores input differentiation, but since midi learn doesn't work for norns grid
@@ -306,16 +303,16 @@ void MelodicInstrument::offerReceivedNote(ModelStackWithTimelineCounter* modelSt
 }
 
 void MelodicInstrument::offerReceivedPitchBend(ModelStackWithTimelineCounter* modelStackWithTimelineCounter,
-                                               MIDICable& cable, uint8_t channel, uint8_t data1, uint8_t data2,
+                                               MIDIDevice* fromDevice, uint8_t channel, uint8_t data1, uint8_t data2,
                                                bool* doingMidiThru) {
-	MIDIMatchType match = midiInput.checkMatch(&cable, channel);
+	MIDIMatchType match = midiInput.checkMatch(fromDevice, channel);
 	if (match != MIDIMatchType::NO_MATCH) {
-		receivedPitchBend(modelStackWithTimelineCounter, cable, match, channel, data1, data2, doingMidiThru);
+		receivedPitchBend(modelStackWithTimelineCounter, fromDevice, match, channel, data1, data2, doingMidiThru);
 	}
 }
 
 void MelodicInstrument::receivedPitchBend(ModelStackWithTimelineCounter* modelStackWithTimelineCounter,
-                                          MIDICable& cable, MIDIMatchType match, uint8_t channel, uint8_t data1,
+                                          MIDIDevice* fromDevice, MIDIMatchType match, uint8_t channel, uint8_t data1,
                                           uint8_t data2, bool* doingMidiThru) {
 	int32_t newValue;
 	switch (match) {
@@ -348,15 +345,16 @@ void MelodicInstrument::receivedPitchBend(ModelStackWithTimelineCounter* modelSt
 		break;
 	}
 }
-void MelodicInstrument::offerReceivedCC(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDICable& cable,
-                                        uint8_t channel, uint8_t ccNumber, uint8_t value, bool* doingMidiThru) {
-	MIDIMatchType match = midiInput.checkMatch(&cable, channel);
+void MelodicInstrument::offerReceivedCC(ModelStackWithTimelineCounter* modelStackWithTimelineCounter,
+                                        MIDIDevice* fromDevice, uint8_t channel, uint8_t ccNumber, uint8_t value,
+                                        bool* doingMidiThru) {
+	MIDIMatchType match = midiInput.checkMatch(fromDevice, channel);
 	if (match != MIDIMatchType::NO_MATCH) {
-		receivedCC(modelStackWithTimelineCounter, cable, match, channel, ccNumber, value, doingMidiThru);
+		receivedCC(modelStackWithTimelineCounter, fromDevice, match, channel, ccNumber, value, doingMidiThru);
 	}
 }
 // match external mod wheel to mono expression y, mpe cc74 to poly expression y
-void MelodicInstrument::receivedCC(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDICable& cable,
+void MelodicInstrument::receivedCC(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDIDevice* fromDevice,
                                    MIDIMatchType match, uint8_t channel, uint8_t ccNumber, uint8_t value,
                                    bool* doingMidiThru) {
 	int32_t value32 = 0;
@@ -415,18 +413,18 @@ void MelodicInstrument::possiblyRefreshAutomationEditorGrid(int32_t ccNumber) {
 }
 
 void MelodicInstrument::offerReceivedAftertouch(ModelStackWithTimelineCounter* modelStackWithTimelineCounter,
-                                                MIDICable& cable, int32_t channel, int32_t value, int32_t noteCode,
-                                                bool* doingMidiThru) {
-	MIDIMatchType match = midiInput.checkMatch(&cable, channel);
+                                                MIDIDevice* fromDevice, int32_t channel, int32_t value,
+                                                int32_t noteCode, bool* doingMidiThru) {
+	MIDIMatchType match = midiInput.checkMatch(fromDevice, channel);
 	if (match != MIDIMatchType::NO_MATCH) {
-		receivedAftertouch(modelStackWithTimelineCounter, cable, match, channel, value, noteCode, doingMidiThru);
+		receivedAftertouch(modelStackWithTimelineCounter, fromDevice, match, channel, value, noteCode, doingMidiThru);
 	}
 }
 
 // noteCode -1 means channel-wide, including for MPE input (which then means it could still then just apply to
 // one note).
 void MelodicInstrument::receivedAftertouch(ModelStackWithTimelineCounter* modelStackWithTimelineCounter,
-                                           MIDICable& cable, MIDIMatchType match, int32_t channel, int32_t value,
+                                           MIDIDevice* fromDevice, MIDIMatchType match, int32_t channel, int32_t value,
                                            int32_t noteCode, bool* doingMidiThru) {
 	int32_t valueBig = (int32_t)value << 24;
 	switch (match) {
@@ -464,10 +462,10 @@ void MelodicInstrument::receivedAftertouch(ModelStackWithTimelineCounter* modelS
 	}
 }
 
-void MelodicInstrument::offerBendRangeUpdate(ModelStack* modelStack, MIDICable& cable, int32_t channelOrZone,
+void MelodicInstrument::offerBendRangeUpdate(ModelStack* modelStack, MIDIDevice* device, int32_t channelOrZone,
                                              int32_t whichBendRange, int32_t bendSemitones) {
 
-	if (midiInput.equalsChannelOrZone(&cable, channelOrZone)) {
+	if (midiInput.equalsChannelOrZone(device, channelOrZone)) {
 
 		ParamManager* paramManager = getParamManager(modelStack->song);
 		if (paramManager) { // It could be NULL! - for a CVInstrument.
@@ -494,13 +492,13 @@ void MelodicInstrument::offerBendRangeUpdate(ModelStack* modelStack, MIDICable& 
 
 bool MelodicInstrument::setActiveClip(ModelStackWithTimelineCounter* modelStack, PgmChangeSend maySendMIDIPGMs) {
 
-	earlyNotes.clear();
+	earlyNotes.empty();
 
 	return Instrument::setActiveClip(modelStack, maySendMIDIPGMs);
 }
 
 bool MelodicInstrument::isNoteRowStillAuditioningAsLinearRecordingEnded(NoteRow* noteRow) {
-	return notesAuditioned.contains(noteRow->y) && earlyNotes.contains(noteRow->y);
+	return (notesAuditioned.searchExact(noteRow->y) != -1) && (earlyNotes.searchExact(noteRow->y) == -1);
 }
 
 void MelodicInstrument::stopAnyAuditioning(ModelStack* modelStack) {
@@ -509,12 +507,13 @@ void MelodicInstrument::stopAnyAuditioning(ModelStack* modelStack) {
 	    modelStack->addTimelineCounter(activeClip)
 	        ->addOtherTwoThingsButNoNoteRow(toModControllable(), getParamManager(modelStack->song));
 
-	for (int16_t note : notesAuditioned | std::views::keys) {
-		sendNote(modelStackWithThreeMainThings, false, note, nullptr);
+	for (int32_t i = 0; i < notesAuditioned.getNumElements(); i++) {
+		EarlyNote* note = (EarlyNote*)notesAuditioned.getElementAddress(i);
+		sendNote(modelStackWithThreeMainThings, false, note->note, NULL);
 	}
 
-	notesAuditioned.clear();
-	earlyNotes.clear(); // This is fine, though in a perfect world we'd prefer to just mark the notes as no
+	notesAuditioned.empty();
+	earlyNotes.empty(); // This is fine, though in a perfect world we'd prefer to just mark the notes as no
 	                    // longer active
 	if (activeClip) {
 		activeClip->expectEvent(); // Because the absence of auditioning here means sequenced notes may play
@@ -522,7 +521,7 @@ void MelodicInstrument::stopAnyAuditioning(ModelStack* modelStack) {
 }
 
 bool MelodicInstrument::isNoteAuditioning(int32_t noteCode) {
-	return notesAuditioned.contains(noteCode);
+	return (notesAuditioned.searchExact(noteCode) != -1);
 }
 
 void MelodicInstrument::beginAuditioningForNote(ModelStack* modelStack, int32_t note, int32_t velocity,
@@ -542,14 +541,13 @@ void MelodicInstrument::beginAuditioningForNote(ModelStack* modelStack, int32_t 
 
 	// don't audition this note row if there is a drone note that is currently sounding
 	NoteRow* noteRow = modelStackWithNoteRow->getNoteRowAllowNull();
-	if (noteRow && noteRow->isDroning(modelStackWithNoteRow->getLoopLength()) && noteRow->sequenced) {
+	if (noteRow && noteRow->isDroning(modelStackWithNoteRow->getLoopLength())
+	    && noteRow->soundingStatus == STATUS_SEQUENCED_NOTE) {
 		return;
 	}
 
 	if (!activeClip || ((InstrumentClip*)activeClip)->allowNoteTails(modelStackWithNoteRow)) {
-		notesAuditioned[note] = {
-		    .velocity = static_cast<uint8_t>(velocity),
-		};
+		notesAuditioned.insertElementIfNonePresent(note, velocity);
 	}
 
 	ParamManager* paramManager = getParamManager(modelStackWithNoteRow->song);
@@ -561,8 +559,8 @@ void MelodicInstrument::beginAuditioningForNote(ModelStack* modelStack, int32_t 
 
 void MelodicInstrument::endAuditioningForNote(ModelStack* modelStack, int32_t note, int32_t velocity) {
 
-	notesAuditioned.erase(note);
-	earlyNotes[note].still_active = false; // set no longer active
+	notesAuditioned.deleteAtKey(note);
+	earlyNotes.noteNoLongerActive(note);
 	if (!activeClip) {
 		return;
 	}
@@ -573,7 +571,8 @@ void MelodicInstrument::endAuditioningForNote(ModelStack* modelStack, int32_t no
 
 	// here we check if this note row has a drone note that is currently sounding
 	// in which case we don't want to stop it from sounding
-	if (noteRow && noteRow->isDroning(modelStackWithNoteRow->getLoopLength()) && noteRow->sequenced) {
+	if (noteRow && noteRow->isDroning(modelStackWithNoteRow->getLoopLength())
+	    && noteRow->soundingStatus == STATUS_SEQUENCED_NOTE) {
 		return;
 	}
 
@@ -585,11 +584,11 @@ void MelodicInstrument::endAuditioningForNote(ModelStack* modelStack, int32_t no
 	    modelStack->addTimelineCounter(activeClip)
 	        ->addOtherTwoThingsButNoNoteRow(toModControllable(), getParamManager(modelStack->song));
 
-	sendNote(modelStackWithThreeMainThings, false, note, nullptr, MIDI_CHANNEL_NONE, velocity);
+	sendNote(modelStackWithThreeMainThings, false, note, NULL, MIDI_CHANNEL_NONE, velocity);
 }
 
 bool MelodicInstrument::isAnyAuditioningHappening() {
-	return !notesAuditioned.empty();
+	return notesAuditioned.getNumElements();
 }
 
 // Virtual function, gets overridden.
@@ -601,7 +600,7 @@ MelodicInstrument::getParamToControlFromInputMIDIChannel(int32_t cc, ModelStackW
 
 	ExpressionParamSet* mpeParams = (ExpressionParamSet*)summary->paramCollection;
 	if (!mpeParams) {
-		return modelStack->addParam(nullptr, nullptr, 0, nullptr); // Crude way of saying "none".
+		return modelStack->addParam(NULL, NULL, 0, NULL); // Crude way of saying "none".
 	}
 
 	int32_t paramId;
@@ -645,7 +644,7 @@ void MelodicInstrument::processParamFromInputMIDIChannel(int32_t cc, int32_t new
 		}
 	}
 
-	ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(0, nullptr);
+	ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(0, NULL);
 
 	ModelStackWithThreeMainThings* modelStackWithThreeMainThings =
 	    modelStackWithNoteRow->addOtherTwoThings(toModControllable(), getParamManager(modelStack->song));
@@ -668,7 +667,7 @@ ArpeggiatorSettings* MelodicInstrument::getArpSettings(InstrumentClip* clip) {
 		return &((InstrumentClip*)activeClip)->arpSettings;
 	}
 	else {
-		return nullptr;
+		return NULL;
 	}
 }
 
@@ -680,7 +679,7 @@ bool expressionValueChangesMustBeDoneSmoothly = false; // Wee bit of a workaroun
 // no NoteRow for the note
 // - but we still want to cause a sound change in response to the message.
 void MelodicInstrument::polyphonicExpressionEventPossiblyToRecord(ModelStackWithTimelineCounter* modelStack,
-                                                                  int32_t newValue, int32_t expressionDimension,
+                                                                  int32_t newValue, int32_t whichExpressionDimension,
                                                                   int32_t channelOrNoteNumber,
                                                                   MIDICharacteristic whichCharacteristic) {
 	expressionValueChangesMustBeDoneSmoothly = true;
@@ -706,7 +705,7 @@ void MelodicInstrument::polyphonicExpressionEventPossiblyToRecord(ModelStackWith
 				NoteRow* noteRow = modelStackWithNoteRow->getNoteRowAllowNull();
 				if (noteRow) {
 					bool success = noteRow->recordPolyphonicExpressionEvent(modelStackWithNoteRow, newValue,
-					                                                        expressionDimension, false);
+					                                                        whichExpressionDimension, false);
 					if (success) {
 						continue;
 					}
@@ -714,7 +713,7 @@ void MelodicInstrument::polyphonicExpressionEventPossiblyToRecord(ModelStackWith
 
 				// If still here, that didn't work, so just send it without recording.
 				polyphonicExpressionEventOnChannelOrNote(
-				    newValue, expressionDimension,
+				    newValue, whichExpressionDimension,
 				    arpNote->inputCharacteristics[util::to_underlying(MIDICharacteristic::NOTE)],
 				    MIDICharacteristic::NOTE);
 			}
@@ -723,7 +722,7 @@ void MelodicInstrument::polyphonicExpressionEventPossiblyToRecord(ModelStackWith
 
 	// Or if not recording, just sound the change ourselves here (as opposed to the AutoParam doing it).
 	else {
-		polyphonicExpressionEventOnChannelOrNote(newValue, expressionDimension, channelOrNoteNumber,
+		polyphonicExpressionEventOnChannelOrNote(newValue, whichExpressionDimension, channelOrNoteNumber,
 		                                         whichCharacteristic);
 	}
 

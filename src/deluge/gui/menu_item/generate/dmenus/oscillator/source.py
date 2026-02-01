@@ -1,4 +1,4 @@
-from dmui.dsl import Menu
+from dmui.dsl import *
 
 _available_txt = 'Oscillator has its type set to <string-for name="STRING_FOR_SAMPLE">SAMPLE</string-for>'
 

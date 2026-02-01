@@ -23,14 +23,14 @@
 class LoadSongUI final : public LoadUI {
 public:
 	LoadSongUI();
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
-	ActionResult timerCallback() override;
-	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine) override;
-	void graphicsRoutine() override {}
-	void scrollFinished() override;
-	ActionResult padAction(int32_t x, int32_t y, int32_t velocity) override;
-	bool opened() override;
-	void selectEncoderAction(int8_t offset) override;
+	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine);
+	ActionResult timerCallback();
+	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine);
+	void graphicsRoutine() {}
+	void scrollFinished();
+	ActionResult padAction(int32_t x, int32_t y, int32_t velocity);
+	bool opened();
+	void selectEncoderAction(int8_t offset);
 	void queueLoadNextSongIfAvailable(int8_t offset);
 	void performLoad();
 	void displayLoopsRemainingPopup();
@@ -42,11 +42,11 @@ public:
 	UIType getUIType() override { return UIType::LOAD_SONG; }
 
 protected:
-	void displayText(bool blinkImmediately = false) override;
-	void enterKeyPress() override;
-	void folderContentsReady(int32_t entryDirection) override;
-	void currentFileChanged(int32_t movementDirection) override;
-	void exitAction() override;
+	void displayText(bool blinkImmediately = false);
+	void enterKeyPress();
+	void folderContentsReady(int32_t entryDirection);
+	void currentFileChanged(int32_t movementDirection);
+	void exitAction();
 
 private:
 	void drawSongPreview(bool toStore = true);

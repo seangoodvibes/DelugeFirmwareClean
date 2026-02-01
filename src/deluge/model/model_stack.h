@@ -36,6 +36,8 @@ class NoteRow;
 class ModelStackWithNoteRow;
 class ModelStackWithNoteRowId;
 class ModelStackWithModControllable;
+class ModelStackWithVoice;
+class Voice;
 class ModelStackWithSoundFlags;
 class ParamManager;
 class ParamCollectionSummary;
@@ -288,8 +290,14 @@ class ModelStackWithSoundFlags : public ModelStackWithThreeMainThings {
 public:
 	uint8_t soundFlags[NUM_SOUND_FLAGS];
 
+	ModelStackWithVoice* addVoice(Voice* voice) const;
 	bool checkSourceEverActiveDisregardingMissingSample(int32_t s);
 	bool checkSourceEverActive(int32_t s);
+};
+
+class ModelStackWithVoice : public ModelStackWithSoundFlags {
+public:
+	Voice* voice;
 };
 
 #define MODEL_STACK_MAX_SIZE sizeof(ModelStackWithAutoParam)
@@ -318,7 +326,7 @@ inline ModelStackWithModControllable* setupModelStackWithModControllable(void* m
 
 	return setupModelStackWithSong(memory, newSong)
 	    ->addTimelineCounter(newTimelineCounter)
-	    ->addNoteRow(0, nullptr)
+	    ->addNoteRow(0, NULL)
 	    ->addModControllable(newModControllable);
 }
 
@@ -328,7 +336,7 @@ setupModelStackWithThreeMainThingsButNoNoteRow(void* memory, Song* newSong, ModC
 
 	return setupModelStackWithSong(memory, newSong)
 	    ->addTimelineCounter(newTimelineCounter)
-	    ->addNoteRow(0, nullptr)
+	    ->addNoteRow(0, NULL)
 	    ->addOtherTwoThings(newModControllable, newParamManager);
 }
 
@@ -363,13 +371,13 @@ inline ModelStackWithNoteRow* ModelStackWithTimelineCounter::addNoteRow(int32_t 
 
 inline ModelStackWithModControllable*
 ModelStackWithTimelineCounter::addModControllableButNoNoteRow(ModControllable* newModControllable) const {
-	return addNoteRow(0, nullptr)->addModControllable(newModControllable);
+	return addNoteRow(0, NULL)->addModControllable(newModControllable);
 }
 
 inline ModelStackWithThreeMainThings*
 ModelStackWithTimelineCounter::addOtherTwoThingsButNoNoteRow(ModControllable* newModControllable,
                                                              ParamManager* newParamManager) const {
-	return addNoteRow(0, nullptr)->addOtherTwoThings(newModControllable, newParamManager);
+	return addNoteRow(0, NULL)->addOtherTwoThings(newModControllable, newParamManager);
 }
 
 inline ModelStackWithModControllable*
@@ -474,6 +482,12 @@ inline ModelStackWithSoundFlags* ModelStackWithThreeMainThings::addDummySoundFla
 		toReturn->soundFlags[i] = FLAG_SHOULDNT_BE_NEEDED;
 	}
 #endif
+	return toReturn;
+}
+
+inline ModelStackWithVoice* ModelStackWithSoundFlags::addVoice(Voice* voice) const {
+	ModelStackWithVoice* toReturn = (ModelStackWithVoice*)this;
+	toReturn->voice = voice;
 	return toReturn;
 }
 

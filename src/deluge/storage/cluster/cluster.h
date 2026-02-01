@@ -17,66 +17,36 @@
 
 #pragma once
 
-#include "definitions.h"
 #include "definitions_cxx.hpp"
-#include "memory/general_memory_allocator.h"
 #include "memory/stealable.h"
-#include <array>
 #include <cstdint>
 
 class Sample;
 class SampleCluster;
 class SampleCache;
 
-/// Header data for a cluster. The actual cluster data is expected to be in the same allocation, after this class
-/// member. To correctly allocate an instance of this class, you must also allocate Cluster::size bytes with enough
-/// padding to safely absorb an offset of at least CACHE_LINE_SIZE.
+// Please see explanation of Clusters and SD card streaming at the top of AudioFileManager.h
+
 class Cluster final : public Stealable {
 public:
-	constexpr static size_t kSizeFAT16Max = 32768;
-	enum class Type {
-		EMPTY,
-		SAMPLE,
-		GENERAL_MEMORY,
-		SAMPLE_CACHE,
-		PERC_CACHE_FORWARDS,
-		PERC_CACHE_REVERSED,
-		OTHER,
-	};
-
-	static Cluster* create(Cluster::Type type = Cluster::Type::SAMPLE, bool shouldAddReasons = true,
-	                       void* dontStealFromThing = nullptr);
-	void destroy();
-
-	static size_t size;
-	static size_t size_magnitude;
-	static void setSize(size_t size);
-
-	/// Warning! do not call this constructor directly! It must be called via placement `new`
-	/// after allocating a region with the General Memory Allocator!
-	Cluster() = default;
+	Cluster();
 	void convertDataIfNecessary();
-	bool mayBeStolen(void* thingNotToStealFrom) override;
-	void steal(char const* errorCode) override;
-	StealableQueue getAppropriateQueue() override;
-	void addReason();
+	bool mayBeStolen(void* thingNotToStealFrom);
+	void steal(char const* errorCode);
+	StealableQueue getAppropriateQueue();
 
-	Cluster::Type type;
-	uint32_t clusterIndex = 0;
-
-	int32_t numReasonsToBeLoaded = 0;
-	int8_t numReasonsHeldBySampleRecorder = 0;
-	bool unloadable = false;
-	bool extraBytesAtStartConverted = false;
-	bool extraBytesAtEndConverted = false;
-
-	Sample* sample = nullptr;
-	SampleCache* sampleCache = nullptr;
-
+	ClusterType type;
+	int8_t numReasonsHeldBySampleRecorder;
+	bool extraBytesAtStartConverted;
+	bool extraBytesAtEndConverted;
+	int32_t numReasonsToBeLoaded;
+	Sample* sample;
+	uint32_t clusterIndex;
+	SampleCache* sampleCache;
 	char firstThreeBytesPreDataConversion[3];
-	bool loaded = false;
+	bool loaded;
 
-	// MUST BE THE LAST TWO MEMBERS
-	alignas(4) char dummy[CACHE_LINE_SIZE];
-	alignas(4) char data[CACHE_LINE_SIZE];
+	char dummy[CACHE_LINE_SIZE];
+
+	char data[CACHE_LINE_SIZE];
 };

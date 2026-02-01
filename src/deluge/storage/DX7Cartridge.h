@@ -18,33 +18,35 @@
  *
  */
 
-#pragma once
+#ifndef PLUGINDATA_H_INCLUDED
+#define PLUGINDATA_H_INCLUDED
 
 #include "gui/l10n/strings.h"
-#include "util/misc.h"
-#include <algorithm>
-#include <cstdint>
-#include <cstring>
-#include <span>
+#include <stdint.h>
+#include <string.h>
 
-std::byte sysexChecksum(std::span<std::byte> sysex);
+uint8_t sysexChecksum(const uint8_t* sysex, int size);
 void exportSysexPgm(uint8_t* dest, uint8_t* src);
 
-constexpr std::array kSysexHeader = {0xF0_b, 0x43_b, 0x00_b, 0x09_b, 0x20_b, 0x00_b};
-constexpr std::size_t kSysexSize = 4104;
-constexpr std::size_t kSmallSysexSize = 163;
+#define SYSEX_HEADER {0xF0, 0x43, 0x00, 0x09, 0x20, 0x00}
+#define SYSEX_SIZE 4104
+// single patch
+#define SMALL_SYSEX_SIZE 163
 
 class DX7Cartridge {
-	std::array<std::byte, kSysexSize> voiceData;
+	uint8_t voiceData[SYSEX_SIZE];
 
 	void setHeader() {
-		std::ranges::copy(kSysexHeader, voiceData.begin());
-		voiceData[4102] = sysexChecksum({&voiceData[6], 4096});
-		voiceData[4103] = std::byte{0xF7};
+		uint8_t voiceHeader[] = SYSEX_HEADER;
+		memcpy(voiceData, voiceHeader, 6);
+		voiceData[4102] = sysexChecksum(voiceData + 6, 4096);
+		voiceData[4103] = 0xF7;
 	}
 
 public:
-	DX7Cartridge() = default;
+	DX7Cartridge() {}
+
+	DX7Cartridge(const DX7Cartridge& cpy) { memcpy(voiceData, cpy.voiceData, SYSEX_SIZE); }
 
 	static void normalizePgmName(char buffer[11], const char* sysexName) {
 		memcpy(buffer, sysexName, 10);
@@ -84,62 +86,62 @@ public:
 	 * Returns EMPTY_STRING if it was parsed successfully
 	 * otherwise a string describing the error.
 	 */
-	deluge::l10n::String load(std::span<std::byte> stream) {
+	deluge::l10n::String load(const uint8_t* stream, size_t size) {
 		using deluge::l10n::String;
-		const std::byte* pos = stream.data();
+		const uint8_t* pos = stream;
 
 		size_t minMsgSize = 163;
 
-		if (stream.size() < minMsgSize) {
-			std::ranges::copy(stream, &voiceData[6]);
+		if (size < minMsgSize) {
+			memcpy(voiceData + 6, pos, size);
 			return String::STRING_FOR_DX_ERROR_FILE_TOO_SMALL;
 		}
 
-		if (pos[0] != std::byte{0xF0}) {
+		if (pos[0] != 0xF0) {
 			// it is not, just copy the first 4096 bytes
-			std::copy_n(pos, 4096, &voiceData[6]);
+			memcpy(voiceData + 6, pos, 4096);
 			return String::STRING_FOR_DX_ERROR_NO_SYSEX_START;
 		}
 
-		size_t i;
+		int i;
 		// check if this is the size of a DX7 sysex cartridge
-		for (i = 0; i < stream.size(); ++i) {
-			if (pos[i] == std::byte{0xF7}) {
+		for (i = 0; i < size; i++) {
+			if (pos[i] == 0xF7) {
 				break;
 			}
 		}
-		if (i == stream.size()) {
+		if (i == size) {
 			return String::STRING_FOR_DX_ERROR_NO_SYSEX_END;
 		}
 
 		int msgSize = i + 1;
 
-		if (msgSize != kSysexSize && msgSize != kSmallSysexSize) {
+		if (msgSize != SYSEX_SIZE && msgSize != SMALL_SYSEX_SIZE) {
 			return String::STRING_FOR_DX_ERROR_INVALID_LEN;
 		}
 
-		std::copy_n(pos, msgSize, voiceData.begin());
-		size_t dataSize = (msgSize == kSysexSize) ? 4096 : 155;
-		if (sysexChecksum({&voiceData[6], dataSize}) != pos[msgSize - 2]) {
+		memcpy(voiceData, pos, msgSize);
+		int dataSize = (msgSize == SYSEX_SIZE) ? 4096 : 155;
+		if (sysexChecksum(voiceData + 6, dataSize) != pos[msgSize - 2]) {
 			return String::STRING_FOR_DX_ERROR_CHECKSUM_FAIL;
 		}
 
-		if (voiceData[1] != std::byte{67} || (voiceData[3] != std::byte{9} && voiceData[3] != std::byte{0})) {
+		if (voiceData[1] != 67 || (voiceData[3] != 9 && voiceData[3] != 0)) {
 			return String::STRING_FOR_DX_ERROR_SYSEX_ID;
 		}
 
 		return String::EMPTY_STRING;
 	}
 
-	bool isCartridge() { return voiceData[3] == std::byte{9}; }
+	bool isCartridge() { return voiceData[3] == 9; }
 	int numPatches() { return isCartridge() ? 32 : 1; }
 
-	std::span<const std::byte> saveVoice() {
+	void saveVoice(uint8_t* sysex) {
 		setHeader();
-		return voiceData;
+		memcpy(sysex, voiceData, SYSEX_SIZE);
 	}
 
-	std::byte* getRawVoice() { return &voiceData[6]; }
+	char* getRawVoice() { return (char*)voiceData + 6; }
 
 	void getProgramNames(char dest[32][11]) { // 10 chars + NUL
 		for (int i = 0; i < numPatches(); i++) {
@@ -148,10 +150,11 @@ public:
 	}
 
 	void getProgramName(int32_t i, char dest[11]) {
-		normalizePgmName(dest,
-		                 reinterpret_cast<const char*>(getRawVoice() + ((i * 128) + (isCartridge() ? 118 : 145))));
+		normalizePgmName(dest, getRawVoice() + ((i * 128) + (isCartridge() ? 118 : 145)));
 	}
 
-	void unpackProgram(std::span<std::uint8_t>, size_t idx);
+	void unpackProgram(uint8_t* unpackPgm, int idx);
 	void packProgram(uint8_t* src, int idx, char* name, char* opSwitch);
 };
+
+#endif // PLUGINDATA_H_INCLUDED

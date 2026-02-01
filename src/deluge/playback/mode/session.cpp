@@ -401,7 +401,7 @@ void Session::doLaunch(bool isFillLaunch) {
 				// If wanting to stop recording linearly at the same time as that...
 				if (clip->getCurrentlyRecordingLinearly()) {
 					// Won't be a pending overdub - those aren't allowed if we're gonna be soloing
-					clip->finishLinearRecording(modelStackWithTimelineCounter, nullptr);
+					clip->finishLinearRecording(modelStackWithTimelineCounter, NULL);
 					stoppedLinearRecording = true;
 				}
 			}
@@ -1247,7 +1247,7 @@ yupThatsFine:
 	// Or if Deluge playing
 	else {
 		userWantsToArmClipsToStartOrSolo(
-		    section, nullptr, stopAllOtherClips, false,
+		    section, NULL, stopAllOtherClips, false,
 		    false); // Don't allow "late start". It's too fiddly to implement, and rarely even useful for sections
 
 		if (currentSong->sections[section].numRepetitions != LAUNCH_EXCLUSIVE) {
@@ -2231,7 +2231,7 @@ yeahNahItsOn:
 bool Session::considerLaunchEvent(int32_t numTicksBeingIncremented) {
 
 	bool swappedSong = false;
-	Clip* nextClipWithFillEvent = nullptr;
+	Clip* nextClipWithFillEvent = NULL;
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);

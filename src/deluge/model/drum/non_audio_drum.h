@@ -24,35 +24,32 @@
 #include <cstdint>
 
 class NonAudioDrum : public Drum, public ModControllable {
-	bool state_ = false;
-
 public:
-	NonAudioDrum(DrumType newType) : Drum(newType) {}
+	NonAudioDrum(DrumType newType);
 
-	// Voiced overrides
-	bool anyNoteIsOn() final { return state_; };
-	[[nodiscard]] bool hasActiveVoices() const final { return state_; };
-	void killAllVoices() override;
-	bool allowNoteTails(ModelStackWithSoundFlags* modelStack, bool disregardSampleLoop = false) final { return true; }
-
+	bool allowNoteTails(ModelStackWithSoundFlags* modelStack, bool disregardSampleLoop = false) final;
+	bool anyNoteIsOn() final;
+	bool hasAnyVoices() final;
+	void unassignAllVoices();
 	bool readDrumTagFromFile(Deserializer& reader, char const* tagName);
 
 	virtual int32_t getNumChannels() = 0;
 
 	virtual int8_t modEncoderAction(ModelStackWithThreeMainThings* modelStack, int8_t offset, uint8_t whichModEncoder);
 
-	ModControllable* toModControllable() override { return this; }
+	ModControllable* toModControllable() { return this; }
 
+	bool state;
 	uint8_t lastVelocity;
 
 	uint8_t channel;
-	int8_t channelEncoderCurrentOffset = 0;
+	int8_t channelEncoderCurrentOffset;
 
 	ArpeggiatorBase* getArp() { return &arpeggiator; }
 	ArpeggiatorSettings* getArpSettings(InstrumentClip* clip = NULL) { return &arpSettings; }
 
-	virtual void noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, int32_t noteIndex) { state_ = true; };
-	virtual void noteOffPostArp(int32_t noteCodePostArp) { state_ = false; };
+	virtual void noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, int32_t noteIndex) = 0;
+	virtual void noteOffPostArp(int32_t noteCodePostArp) = 0;
 
 	void writeArpeggiatorToFile(Serializer& writer);
 

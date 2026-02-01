@@ -41,9 +41,16 @@ public:
 		typename FxEngine::Context c;
 		FxEngine::ConstructTopology(engine_, //<
 		                            {
-		                                &ap1, &ap2, &ap3, &ap4, //<
-		                                &dap1a, &dap1b, &del1,  //<
-		                                &dap2a, &dap2b, &del2,  //<
+		                                &ap1,
+		                                &ap2,
+		                                &ap3,
+		                                &ap4, //<
+		                                &dap1a,
+		                                &dap1b,
+		                                &del1, //<
+		                                &dap2a,
+		                                &dap2b,
+		                                &del2, //<
 		                            });
 
 		const float kap = diffusion_;
@@ -139,19 +146,19 @@ public:
 	void setWidth(float value) override { diffusion_ = util::map(value, 0.f, 1.f, kWidthMin, kWidthMax); }
 	[[nodiscard]] float getWidth() const override { return util::map(diffusion_, kWidthMin, kWidthMax, 0.f, 1.f); };
 
-	void setHPF(float f) override {
+	void setHPF(float f) {
 		hp_cutoff_val_ = f;
 		hp_cutoff_ = calcFilterCutoff<FilterType::HighPass>(f);
 	}
 
-	[[nodiscard]] float getHPF() const override { return hp_cutoff_val_; }
+	[[nodiscard]] float getHPF() const { return hp_cutoff_val_; }
 
-	void setLPF(float f) override {
+	void setLPF(float f) {
 		lp_cutoff_val_ = f;
 		lp_cutoff_ = calcFilterCutoff<FilterType::LowPass>(f);
 	}
 
-	[[nodiscard]] float getLPF() const override { return lp_cutoff_val_; }
+	[[nodiscard]] float getLPF() const { return lp_cutoff_val_; }
 
 protected:
 	static constexpr float sample_rate = kSampleRate;

@@ -17,7 +17,6 @@
 
 #include "model/global_effectable/global_effectable.h"
 #include "definitions_cxx.hpp"
-#include "dsp/stereo_sample.h"
 #include "gui/l10n/l10n.h"
 #include "gui/views/performance_view.h"
 #include "gui/views/view.h"
@@ -496,9 +495,6 @@ int32_t GlobalEffectable::getKnobPosForNonExistentParam(int32_t whichModEncoder,
 			case CompParam::BLEND:
 				current = compressor.getBlend() >> 24;
 				break;
-
-			// explicit fallthrough case
-			case CompParam::LAST:;
 			}
 		}
 	}
@@ -583,7 +579,7 @@ ActionResult GlobalEffectable::modEncoderActionForNonExistentParam(int32_t offse
 				unit = " HZ";
 				break;
 
-			case CompParam::BLEND: {
+			case CompParam::BLEND:
 				if (display->haveOLED()) {
 					parameterName.append(deluge::l10n::get(deluge::l10n::String::STRING_FOR_BLEND));
 				}
@@ -595,10 +591,6 @@ ActionResult GlobalEffectable::modEncoderActionForNonExistentParam(int32_t offse
 				displayLevel = compressor.setBlend(level);
 				unit = " %";
 				break;
-			}
-
-			// explicit fallthrough case
-			case CompParam::LAST:;
 			}
 			indicator_leds::setKnobIndicatorLevel(0, ledLevel);
 		}
@@ -713,7 +705,7 @@ ModelStackWithAutoParam* GlobalEffectable::getParamFromModEncoder(int32_t whichM
 	ModelStackWithParamId* newModelStack1 = modelStack->addParamCollectionAndId(paramCollection, summary, paramId);
 
 	if (paramId == 255) {
-		return newModelStack1->addAutoParam(nullptr); // Communicate there's no param, back to caller
+		return newModelStack1->addAutoParam(NULL); // Communicate there's no param, back to caller
 	}
 	else {
 		return newModelStack1->paramCollection->getAutoParamFromId(newModelStack1, allowCreation);
@@ -784,8 +776,8 @@ void GlobalEffectable::setupFilterSetConfig(int32_t* postFXVolume, ParamManager*
 	                        hpfModeForRender, hpfMorph, *postFXVolume, filterRoute, false, NULL);
 }
 
-[[gnu::hot]] void GlobalEffectable::processFilters(std::span<StereoSample> buffer) {
-	filterSet.renderLongStereo(&buffer.data()->l, &(buffer.data() + buffer.size())->l);
+[[gnu::hot]] void GlobalEffectable::processFilters(StereoSample* buffer, int32_t numSamples) {
+	filterSet.renderLongStereo(&buffer->l, &(buffer + numSamples)->l);
 }
 
 void GlobalEffectable::writeAttributesToFile(Serializer& writer, bool writeAutomation) {
@@ -1132,9 +1124,13 @@ Delay::State GlobalEffectable::createDelayWorkingState(ParamManager& paramManage
 	return delayWorkingState;
 }
 
-void GlobalEffectable::processFXForGlobalEffectable(std::span<StereoSample> buffer, int32_t* postFXVolume,
-                                                    ParamManager* paramManager, const Delay::State& delayWorkingState,
-                                                    bool anySoundComingIn, q31_t verbAmount) {
+void GlobalEffectable::processFXForGlobalEffectable(StereoSample* inputBuffer, int32_t numSamples,
+                                                    int32_t* postFXVolume, ParamManager* paramManager,
+                                                    const Delay::State& delayWorkingState, bool anySoundComingIn,
+                                                    q31_t verbAmount) {
+
+	StereoSample* inputBufferEnd = inputBuffer + numSamples;
+
 	UnpatchedParamSet* unpatchedParams = paramManager->getUnpatchedParamSet();
 
 	int32_t modFXRate =
@@ -1166,8 +1162,8 @@ void GlobalEffectable::processFXForGlobalEffectable(std::span<StereoSample> buff
 		disableGrain();
 	}
 
-	processFX(buffer, modFXTypeNow, modFXRate, modFXDepth, delayWorkingState, postFXVolume, paramManager,
-	          anySoundComingIn, verbAmount);
+	processFX(inputBuffer, numSamples, modFXTypeNow, modFXRate, modFXDepth, delayWorkingState, postFXVolume,
+	          paramManager, anySoundComingIn, verbAmount);
 }
 
 namespace modfx {

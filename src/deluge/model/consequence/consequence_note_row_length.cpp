@@ -30,7 +30,7 @@ Error ConsequenceNoteRowLength::revert(TimeType time, ModelStack* modelStack) {
 	ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addTimelineCounter(modelStack->song->getCurrentClip())
 	                                                   ->addNoteRowId(noteRowId)
 	                                                   ->automaticallyAddNoteRowFromId();
-	performChange(modelStackWithNoteRow, nullptr, modelStackWithNoteRow->getLastProcessedPos(),
+	performChange(modelStackWithNoteRow, NULL, modelStackWithNoteRow->getLastProcessedPos(),
 	              modelStackWithNoteRow->getNoteRow()->hasIndependentPlayPos());
 	return Error::NONE;
 }

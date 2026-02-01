@@ -34,9 +34,9 @@ Output::Output(OutputType newType) : type(newType) {
 	mutedInArrangementModeBeforeStemExport = mutedInArrangementMode;
 	exportStem = false;
 	soloingInArrangementMode = false;
-	activeClip = nullptr;
+	activeClip = NULL;
 	inValidState = false;
-	next = nullptr;
+	next = NULL;
 	recordingInArrangement = false;
 	wasCreatedForAutoOverdub = false;
 	armedForRecording = false;
@@ -59,7 +59,7 @@ Clip* Output::getClipFromName(String* name) {
 			return clip;
 		}
 	}
-	return nullptr;
+	return NULL;
 }
 
 void Output::setupWithoutActiveClip(ModelStack* modelStack) {
@@ -82,7 +82,7 @@ bool Output::setActiveClip(ModelStackWithTimelineCounter* modelStack, PgmChangeS
 }
 
 void Output::detachActiveClip(Song* song) {
-	activeClip = nullptr;
+	activeClip = NULL;
 	inValidState = false;
 
 	AudioEngine::mustUpdateReverbParamsBeforeNextRender = true;
@@ -215,7 +215,7 @@ ParamManager* Output::getParamManager(Song* song) {
 	}
 	else {
 		ParamManager* paramManager =
-		    song->getBackedUpParamManagerPreferablyWithClip((ModControllableAudio*)toModControllable(), nullptr);
+		    song->getBackedUpParamManagerPreferablyWithClip((ModControllableAudio*)toModControllable(), NULL);
 		if (!paramManager) {
 			FREEZE_WITH_ERROR("E170");
 		}

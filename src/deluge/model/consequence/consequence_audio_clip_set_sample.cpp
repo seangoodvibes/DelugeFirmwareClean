@@ -43,7 +43,7 @@ Error ConsequenceAudioClipSetSample::revert(TimeType time, ModelStack* modelStac
 
 	if (filePathToRevertTo.isEmpty()) {
 
-		clip->sampleHolder.setAudioFile(nullptr);
+		clip->sampleHolder.setAudioFile(NULL);
 
 		// Deactivate Clip if it'd otherwise suddenly start recording again
 		if (playbackHandler.playbackState && playbackHandler.recording == RecordingMode::NORMAL) {

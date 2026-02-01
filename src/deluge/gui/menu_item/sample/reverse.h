@@ -53,14 +53,14 @@ public:
 					auto* soundDrum = static_cast<SoundDrum*>(thisDrum);
 					Source* source = &soundDrum->sources[source_id_];
 
-					soundDrum->killAllVoices();
+					soundDrum->unassignAllVoices();
 					source->setReversed(getValue());
 				}
 			}
 		}
 		// Or, the normal case of just one sound
 		else {
-			soundEditor.currentSound->killAllVoices();
+			soundEditor.currentSound->unassignAllVoices();
 			Source& source = soundEditor.currentSound->sources[source_id_];
 			source.setReversed(getValue());
 		}

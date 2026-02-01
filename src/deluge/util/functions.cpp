@@ -227,8 +227,8 @@ int32_t getFinalParameterValueVolume(int32_t paramNeutralValue, int32_t patchedV
 
 int32_t getFinalParameterValueLinear(int32_t paramNeutralValue, int32_t patchedValue) {
 
-	// patchedValue's range is ideally +- 536870912 ('1'), but may get up to 1610612736 ('3') due to multiple patch
-	// cables having been multiplied
+	// patchedValue's range is ideally +- 536870912, but may get up to 1610612736 due to multiple patch cables having
+	// been multiplied
 
 	// No need for max/min here - it's already been taken care of in patchAllCablesToParameter(),
 	// ... or if we got here from patchSourceToAllExclusiveCables(), there's no way it could have been too big
@@ -255,6 +255,20 @@ int32_t getFinalParameterValueExpWithDumbEnvelopeHack(int32_t paramNeutralValue,
 	}
 
 	return getFinalParameterValueExp(paramNeutralValue, patchedValue);
+}
+
+void addAudio(StereoSample* inputBuffer, StereoSample* outputBuffer, int32_t numSamples) {
+	StereoSample* inputSample = inputBuffer;
+	StereoSample* outputSample = outputBuffer;
+
+	StereoSample* inputBufferEnd = inputBuffer + numSamples;
+
+	do {
+		outputSample->l += inputSample->l;
+		outputSample->r += inputSample->r;
+
+		outputSample++;
+	} while (++inputSample != inputBufferEnd);
 }
 
 int32_t cableToLinearParamShortcut(int32_t sourceValue) {
@@ -1381,13 +1395,13 @@ bool isAudioFilename(char const* filename) {
 	if (filename[0] == '.') {
 		return false;
 	}
-	auto* dotPos = strrchr(filename, '.');
+	char* dotPos = strrchr(filename, '.');
 	return (!strcasecmp(dotPos, ".WAV") || !strcasecmp(dotPos, ".AIF") || !strcasecmp(dotPos, ".AIFF"));
 }
 
 bool isAiffFilename(char const* filename) {
-	auto* dotPos = strrchr(filename, '.');
-	return (dotPos != NULL && (!strcasecmp(dotPos, ".AIF") || !strcasecmp(dotPos, ".AIFF")));
+	char* dotPos = strrchr(filename, '.');
+	return (dotPos != 0 && (!strcasecmp(dotPos, ".AIF") || !strcasecmp(dotPos, ".AIFF")));
 }
 
 int32_t lookupReleaseRate(int32_t input) {
@@ -1862,13 +1876,16 @@ doNormal:
 	}
 }
 
-void replace_char(char* out_str, const char* in_str, char find, char replace) {
-	strcpy(out_str, in_str);
-	auto* current_pos = strchr(out_str, find);
+char* replace_char(const char* str, char find, char replace) {
+	char* copy = new char[sizeof(char) * strlen(str) + 1];
+
+	strcpy(copy, str);
+	char* current_pos = strchr(copy, find);
 	while (current_pos) {
 		*current_pos = replace;
 		current_pos = strchr(current_pos, find);
 	}
+	return copy;
 }
 
 bool charCaseEqual(char firstChar, char secondChar) {
@@ -2166,7 +2183,7 @@ bool doesFilenameFitPrefixFormat(char const* fileName, char const* filePrefix, i
 		return false;
 	}
 
-	auto* dotAddress = strrchr(fileName, '.');
+	char* dotAddress = strrchr(fileName, '.');
 	if (!dotAddress) {
 		return false;
 	}

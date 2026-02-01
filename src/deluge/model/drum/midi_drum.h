@@ -33,15 +33,14 @@ public:
 	Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos) override;
 	void getName(char* buffer) override;
 	int32_t getNumChannels() override { return 16; }
-	void killAllVoices() override;
+	void unassignAllVoices() override;
 
-	int8_t modEncoderAction(ModelStackWithThreeMainThings* modelStack, int8_t offset, uint8_t whichModEncoder) override;
+	int8_t modEncoderAction(ModelStackWithThreeMainThings* modelStack, int8_t offset, uint8_t whichModEncoder);
 
-	void expressionEvent(int32_t newValue, int32_t expressionDimension) override;
+	void expressionEvent(int32_t newValue, int32_t whichExpressionDimension);
 
-	void polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t expressionDimension,
-	                                              int32_t channelOrNoteNumber,
-	                                              MIDICharacteristic whichCharacteristic) override;
+	void polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t whichExpressionDimension,
+	                                              int32_t channelOrNoteNumber, MIDICharacteristic whichCharacteristic);
 
 	uint8_t note;
 	int8_t noteEncoderCurrentOffset;

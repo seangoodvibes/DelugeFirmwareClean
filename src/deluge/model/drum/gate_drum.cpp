@@ -20,10 +20,11 @@
 #include "model/drum/non_audio_drum.h"
 #include "processing/engines/cv_engine.h"
 #include "storage/storage_manager.h"
-#include <cstring>
+#include <string.h>
 
 GateDrum::GateDrum() : NonAudioDrum(DrumType::GATE) {
 	channel = 2;
+
 	arpSettings.numOctaves = 1;
 }
 
@@ -62,8 +63,8 @@ void GateDrum::noteOff(ModelStackWithThreeMainThings* modelStack, int32_t veloci
 	}
 }
 
-void GateDrum::killAllVoices() {
-	if (hasActiveVoices()) {
+void GateDrum::unassignAllVoices() {
+	if (hasAnyVoices()) {
 		noteOff(nullptr);
 	}
 	arpeggiator.reset();
@@ -106,11 +107,11 @@ int32_t GateDrum::getNumChannels() {
 }
 
 void GateDrum::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, int32_t noteIndex) {
-	NonAudioDrum::noteOnPostArp(noteCodePostArp, arpNote, noteIndex);
 	cvEngine.sendNote(true, channel, kNoteForDrum);
+	state = true;
 }
 
 void GateDrum::noteOffPostArp(int32_t noteCodePostArp) {
-	NonAudioDrum::noteOffPostArp(noteCodePostArp);
 	cvEngine.sendNote(false, channel, kNoteForDrum);
+	state = false;
 }

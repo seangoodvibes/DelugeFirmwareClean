@@ -1,11 +1,15 @@
 #include "submenu.h"
-#include "processing/sound/sound.h"
-
 #include "etl/vector.h"
 #include "gui/views/automation_view.h"
 #include "hid/display/display.h"
 #include "hid/display/oled.h"
+#include "hid/led/indicator_leds.h"
+#include "model/settings/runtime_feature_settings.h"
+#include "processing/sound/sound.h"
+#include "processing/source.h"
+#include "storage/flash_storage.h"
 #include <algorithm>
+#include <numeric>
 
 namespace deluge::gui::menu_item {
 void Submenu::beginSession(MenuItem* navigatedBackwardFrom) {
@@ -33,7 +37,7 @@ bool Submenu::focusChild(const MenuItem* child) {
 
 	// If the current item isn't valid or isn't relevant, set to first relevant one instead.
 	if (current_item_ == items.end() || !isItemRelevant(*current_item_)) {
-		current_item_ = std::ranges::find_if(items, isItemRelevant); // Find first relevant item.
+		current_item_ = std::find_if(items.begin(), items.end(), isItemRelevant);
 	}
 
 	return current_item_ != items.end();
@@ -238,20 +242,20 @@ bool Submenu::allowsLearnMode() {
 	return false;
 }
 
-void Submenu::learnKnob(MIDICable* cable, int32_t whichKnob, int32_t modKnobMode, int32_t midiChannel) {
+void Submenu::learnKnob(MIDIDevice* fromDevice, int32_t whichKnob, int32_t modKnobMode, int32_t midiChannel) {
 	if (soundEditor.getCurrentMenuItem() == this) {
-		(*current_item_)->learnKnob(cable, whichKnob, modKnobMode, midiChannel);
+		(*current_item_)->learnKnob(fromDevice, whichKnob, modKnobMode, midiChannel);
 	}
 }
-void Submenu::learnProgramChange(MIDICable& cable, int32_t channel, int32_t programNumber) {
+void Submenu::learnProgramChange(MIDIDevice* fromDevice, int32_t channel, int32_t programNumber) {
 	if (soundEditor.getCurrentMenuItem() == this) {
-		(*current_item_)->learnProgramChange(cable, channel, programNumber);
+		(*current_item_)->learnProgramChange(fromDevice, channel, programNumber);
 	}
 }
 
-bool Submenu::learnNoteOn(MIDICable& cable, int32_t channel, int32_t noteCode) {
+bool Submenu::learnNoteOn(MIDIDevice* fromDevice, int32_t channel, int32_t noteCode) {
 	if (soundEditor.getCurrentMenuItem() == this) {
-		return (*current_item_)->learnNoteOn(cable, channel, noteCode);
+		return (*current_item_)->learnNoteOn(fromDevice, channel, noteCode);
 	}
 	return false;
 }

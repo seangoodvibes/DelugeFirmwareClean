@@ -79,8 +79,8 @@ void ResizeableArray::init() {
 	LOCK_ENTRY
 
 	numElements = 0;
-	memory = nullptr;
-	memoryAllocationStart = nullptr;
+	memory = NULL;
+	memoryAllocationStart = NULL;
 	memorySize = 0;
 	memoryStart = 0;
 
@@ -99,8 +99,8 @@ void ResizeableArray::empty() {
 			delugeDealloc(memoryAllocationStart);
 		}
 
-		memory = nullptr;
-		memoryAllocationStart = nullptr;
+		memory = NULL;
+		memoryAllocationStart = NULL;
 		memorySize = 0;
 	}
 
@@ -142,8 +142,8 @@ Error ResizeableArray::copyElementsFromOldMemory(void* __restrict__ otherMemory,
 	memoryStart = 0;
 
 	if (!numElements) {
-		memoryAllocationStart = nullptr;
-		memory = nullptr;
+		memoryAllocationStart = NULL;
+		memory = NULL;
 		memorySize = 0;
 	}
 

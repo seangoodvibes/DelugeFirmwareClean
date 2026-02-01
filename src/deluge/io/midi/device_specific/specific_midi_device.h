@@ -24,6 +24,9 @@ enum class SpecificMidiDeviceType { NONE = 0, LUMI_KEYS = 1 };
 
 SpecificMidiDeviceType getSpecificMidiDeviceType(uint16_t vendorId, uint16_t productId);
 
-MIDICableUSBHosted* getSpecificDeviceFromMIDICable(MIDICable& sourceDevice);
+MIDIDeviceUSBHosted* recastSpecificMidiDevice(void* sourceDevice);
+MIDIDeviceUSBHosted* recastSpecificMidiDevice(MIDIDeviceUSBHosted* sourceDevice);
 
-void iterateAndCallSpecificDeviceHook(MIDICableUSBHosted::Hook hook);
+MIDIDeviceUSBHosted* getSpecificDeviceFromMIDIDevice(MIDIDevice* sourceDevice);
+
+void iterateAndCallSpecificDeviceHook(MIDIDeviceUSBHosted::Hook hook);

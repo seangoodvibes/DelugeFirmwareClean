@@ -4,20 +4,20 @@ TabWidth: 4
 UseTab: ForIndentation
 BreakBeforeBraces: Custom
 BraceWrapping:
-  BeforeElse: true
+  BeforeElse: True
 ColumnLimit: 120
 ReflowComments: true
 AllowShortBlocksOnASingleLine: Empty
 AllowShortFunctionsOnASingleLine: InlineOnly
 AllowShortIfStatementsOnASingleLine: Never
-AllowShortEnumsOnASingleLine: true
-IndentGotoLabels: false
+AllowShortEnumsOnASingleLine: True
+IndentGotoLabels: False
 PointerAlignment: Left
 BreakBeforeBinaryOperators: NonAssignment
-BreakBeforeTernaryOperators: true
+BreakBeforeTernaryOperators: True
 AccessModifierOffset: -4
 AlwaysBreakTemplateDeclarations: Yes
-IndentRequiresClause: false
+IndentRequiresClause: False
 RequiresClausePosition: OwnLine
 
 SortIncludes: CaseSensitive

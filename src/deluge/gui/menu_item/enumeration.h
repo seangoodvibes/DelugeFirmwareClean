@@ -17,7 +17,7 @@ public:
 	void renderInHorizontalMenu(const SlotPosition& slot) override;
 
 protected:
-	void drawPixelsForOled() override = 0;
+	virtual void drawPixelsForOled() override = 0;
 	void drawValue() override;
 	/// Subclasses should implement this to provide a string suitable for using in a horizontal menu.
 	/// Writes to a buffer instead of returning a value, since some subclasses (SyncLevel) must generate

@@ -410,7 +410,7 @@ NOTE: These options can change depending on how your default resolution is set
 	- Grain FX (GRFX)
 		- OFF
 		- ON
-	- DX7 ENGINE (DX7)
+	- DX Shortcuts (DX7S)
 		- OFF
 		- ON
 	- Emulated Display (EMUL)
@@ -504,96 +504,96 @@ The Song menu contains the following menu hierarchy:
 </details>
 <details><summary>FX</summary>
 
-    - EQ
-    	- Bass
-    	- Treble (TREB)
-    	- Bass Frequency (BAFR)
-    	- Treble Frequency (TRFR)
-    - Delay (DELA)
-    	- Pingpong (PING)
-    		- Disabled (OFF)
-    		- Enabled (ON)
-    	- Sync
-    	NOTE: These options can change depending on how your default resolution is set
-    		- Off
-    		- 2-Bar
-    		- 1-Bar
-    		- 2nd-Notes
-    		- 4th-Notes
-    		- 8th-Notes
-    		- 16th-Notes
-    		- 32nd-Notes
-    		- 64th-Notes
-    		- 128th-Notes
-    		- 2-Bar-TPLTS
-    		- 1-Bar-TPLTS
-    		- 2nd-TPLTS
-    		- 4th-TPLTS
-    		- 8th-TPLTS
-    		- 16th-TPLTS
-    		- 32nd-TPLTS
-    		- 64th-TPLTS
-    		- 128th-TPLTS
-    		- 2-Bar-DTTED
-    		- 1-Bar-DTTED
-    		- 2nd-DTTED
-    		- 4th-DTTED
-    		- 8th-DTTED
-    		- 16th-DTTED
-    		- 32nd-DTTED
-    		- 64th-DTTED
-    		- 128th-DTTED
-    	- Rate
-    	- Amount (AMOU)
-    	- Type
-    		- Digital (DIGI)
-    		- Analog (ANA)
+	- EQ
+		- Bass
+		- Treble (TREB)
+		- Bass Frequency (BAFR)
+		- Treble Frequency (TRFR)
+	- Delay (DELA)
+		- Amount (AMOU)
+		- Rate
+		- Pingpong (PING)
+			- Disabled (OFF)
+			- Enabled (ON)
+		- Type
+			- Digital (DIGI)
+			- Analog (ANA)
+		- Sync
+		NOTE: These options can change depending on how your default resolution is set
 
-    - Reverb (REVE)
-    	- Model (MODE)
-    		- Freeverb (FVRB)
-    		- Mutable (MTBL)
-    	- Room Size (SIZE) (if Freeverb is Selected) or Time (if Mutable is Selected)
-    	- Damping (DAMP)
-    	- Width (WIDT) (if Freeverb is Selected) or Diffusion (DIFF) (if Mutable is Selected)
-    	- Amount (AMOU)
-    	- Pan
-    	- HPF (if Mutable is Selected)
-    	- LPF (if Mutable is Selected)
-    	- Reverb Sidechain (SIDE)
-    		- Volume Ducking (VOLU)
+			- Off
+			- 2-Bar
+			- 1-Bar
+			- 2nd-Notes
+			- 4th-Notes
+			- 8th-Notes
+			- 16th-Notes
+			- 32nd-Notes
+			- 64th-Notes
+			- 128th-Notes
+			- 2-Bar-TPLTS
+			- 1-Bar-TPLTS
+			- 2nd-TPLTS
+			- 4th-TPLTS
+			- 8th-TPLTS
+			- 16th-TPLTS
+			- 32nd-TPLTS
+			- 64th-TPLTS
+			- 128th-TPLTS
+			- 2-Bar-DTTED
+			- 1-Bar-DTTED
+			- 2nd-DTTED
+			- 4th-DTTED
+			- 8th-DTTED
+			- 16th-DTTED
+			- 32nd-DTTED
+			- 64th-DTTED
+			- 128th-DTTED
+	- Reverb (REVE)
+		- Amount (AMOU)
+  			- Freeverb (FVRB)
+          		- Mutable (MTBL)
+		- Model (MODE)
+		- Room Size (SIZE) (if Freeverb is Selected) or Time (if Mutable is Selected)
+		- Damping (DAMP)
+		- Width (WIDT) (if Freeverb is Selected) or Diffusion (DIFF) (if Mutable is Selected)
+  		- HPF (if Mutable is Selected)
+		- Pan
+		- Reverb Sidechain (SIDE)
+			- Volume Ducking (VOLU)
+	
+	- Stutter (STUT)
+		- Quantize (QTZ)
+		- Reverse (REVE)
+		- Ping-Pong (PING)
 
-    - Stutter (STUT)
-    	- Use Song Settings (SONG)
-    	- Quantize (QTZ)
-    	- Reverse (REVE)
-    	- Ping-Pong (PING)
+	- Stutter (STUT)
+		- Quantize (QTZ)
+		- Reverse (REVE)
+		- Ping-Pong (PING)
 
-    - Mod-FX (MODU)
-    - Type
-    	- Disabled (OFF)
-    	- Flanger (FLAN)
-    	- Chorus (CHOR)
-    	- Phaser (PHAS)
-    	- Stereo Chorus (S.CHO)
-    	- Warble (WARB)
-    	- Grain (GRAI)
-    - Rate
-    - Depth (DEPT) (if Chorus, Phaser, Warble or Grain is selected)
-    	- Displayed as Grain Amount (Amnt) if Grain is selected
-    - Feedback (FEED) (if Flanger, Phaser, Warble or Grain is selected)
-    	- Displayed as Grain Type (GRTY) if Grain is selected
-    - Offset (OFFS) (if Chorus, Warble or Grain is selected)
-    	- Displayed as Grain Size (SIZE) if Grain is selected
-    - Distortion (DIST)
-    	- Saturation (SATU)
-    	- Bitcrush (CRUS)
-    	- Decimation (DECI)
-    	- Wavefold (WAVE)
+	- Mod-FX (MODU)
+		- Type
+			- Disabled (OFF)
+			- Flanger (FLAN)
+			- Chorus (CHOR)
+			- Phaser (PHAS)
+			- Stereo Chorus (S.CHO)
+			- Warble (WARB)
+			- Grain (GRAI)
+		- Rate
+		- Depth (DEPT) (if Chorus, Phaser, Warble or Grain is selected)
+			- Displayed as Grain Amount (Amnt) if Grain is selected
+		- Feedback (FEED) (if Flanger, Phaser, Warble or Grain is selected)
+			- Displayed as Grain Type (GRTY) if Grain is selected
+		- Offset (OFFS) (if Chorus, Warble or Grain is selected)
+			- Displayed as Grain Size (SIZE) if Grain is selected
+	- Distortion (DIST)
+		- Decimation (DECI)
+		- Bitcrush (CRUS)
 </details>
 <details><summary>Swing Interval (SWII)</summary></details>
 <details><summary>Active Scales</summary>
-
 	- Major (MAJO)
 	- Minor (MINO)
 	- Dorian (DORI)
@@ -612,14 +612,6 @@ The Song menu contains the following menu hierarchy:
 	- Hirajoshi (HIRA)
 	- Random (RAND)
 	- None
-</details>
-<details><summary>Threshold Recording (THRE)</summary>
-	- Mode
-		- Disabled (OFF)
-		- Conditional (COND)
-		- Low
-		- Medium
-		- High
 </details>
 <details><summary>Configure Macros (MACR)</summary></details>
 <details><summary>Midi Learn (MIDI)</summary></details>
@@ -678,22 +670,17 @@ The Sound menu is accessible from Synth Clips and Kit clips when affect entire i
 The Sound menu contains the following menu hierarchy:
 
 <blockquote>
-<details><summary>Actions (ACT)</summary>
-
-    - Rename clip/drum (NAME)
-    - Record to sample 1 (REC1)
-    - Record to sample 2 (REC2)
-</details>
 <details><summary>Master (MASTR)</summary>
 
 	- Volume (VOLU)
-	- Pan
 	- Master Transpose (TRAN)
+	- Vibrato (VIBR)
+	- Pan
 	- Synth Mode (MODE) - in Synth's and Kit row's that have loaded a Synth preset
 		- Subtractive
 		- FM
 		- Ringmod
-    - Vibrato (VIBR)
+	- Name - in Kit's only for naming a Kit row
 </details>
 <details><summary>Arpeggiator (ARPE)</summary>
 
@@ -867,10 +854,15 @@ The Sound menu contains the following menu hierarchy:
 		- Damping (DAMP)
 		- Width (WIDT) (if Freeverb is Selected) or Diffusion (DIFF) (if Mutable is Selected)
   		- HPF (if Mutable is Selected)
-  		- LPF (if Mutable is Selected)
 		- Pan
 		- Reverb Sidechain (SIDE)
 			- Volume Ducking (VOLU)
+	
+	- Stutter (STUT)
+		- Use Song Settings (SONG)
+		- Quantize (QTZ)
+		- Reverse (REVE)
+		- Ping-Pong (PING)
 
 	- Stutter (STUT)
 		- Use Song Settings (SONG)
@@ -951,11 +943,11 @@ The Sound menu contains the following menu hierarchy:
 		- Wavetable
 		- Sample (SAMP)
 		- Input (IN)
-	- File Browser (FILE) - if Wavetable or Sample type is selected
-	- Transpose (TRAN)
+
+	- Volume (VOLU)
 	- Wave-Index (WAVE) - if Wavetable type is selected
-	- Pulse Width (PULS) - if any type except Sample or Input is selected
-	- Retrigger Phase (RETR) - if any type except Sample is selected
+	- File Browser (FILE) - if Wavetable or Sample type is selected
+	- Record Audio (RECO)
 	- Reverse (REVE) - if Sample type is selected
 		- Disabled (OFF)
 		- Enabled (ON)
@@ -964,15 +956,18 @@ The Sound menu contains the following menu hierarchy:
 		- Once
 		- Loop
 		- Stretch
-	- Speed (SPEE) - if Sample type selected
-    - Pitch/Speed (PISP)
+	- Start-Point (STAR) - if Sample type is selected
+	- End-Point (END-) - if Sample type is selected
+	- Transpose (TRAN)
+	- Pitch/Speed (PISP)
 		- Linked
 		- Independent
 	- Interpolation (INTE) - if Input type is selected
 		- Linear
 		- Sync
-	- Start-Point (STAR) - if Sample type is selected
-	- End-Point (END-) - if Sample type is selected
+	- Speed (SPEE) - if Sample type selected
+	- Pulse Width (PULS) - if any type except Sample or Input is selected
+	- Retrigger Phase (RETR) - if any type except Sample is selected
 </details>
 <details><summary>Oscillator 2 (OSC2) </summary>
 
@@ -986,11 +981,11 @@ The Sound menu contains the following menu hierarchy:
 		- Wavetable
 		- Sample (SAMP)
 		- Input (IN)
-	- File Browser (FILE) - if Wavetable or Sample type is selected
-	- Transpose (TRAN)
+
+	- Volume (VOLU)
 	- Wave-Index (WAVE) - if Wavetable type is selected
-	- Pulse Width (PULS) - if any type except Sample or Input is selected
-	- Retrigger Phase (RETR) - if any type except Sample is selected
+	- File Browser (FILE) - if Wavetable or Sample type is selected
+	- Record Audio (RECO)
 	- Reverse (REVE) - if Sample type is selected
 		- Disabled (OFF)
 		- Enabled (ON)
@@ -999,23 +994,21 @@ The Sound menu contains the following menu hierarchy:
 		- Once
 		- Loop
 		- Stretch
-	- Speed (SPEE) - if Sample type selected
-    - Pitch/Speed (PISP)
+	- Start-Point (STAR) - if Sample type is selected
+	- End-Point (END-) - if Sample type is selected
+	- Transpose (TRAN)
+	- Pitch/Speed (PISP)
 		- Linked
 		- Independent
 	- Interpolation (INTE) - if Input type is selected
 		- Linear
 		- Sync
-	- Start-Point (STAR) - if Sample type is selected
-	- End-Point (END-) - if Sample type is selected
-</details>
-<details>
-<summary>Osc mixer (OMIX) </summary>
-
-    - Osc1 level (OSC1)
-    - Osc2 level (OSC2)
-    - Noise level (NOIS)
-    - Oscillator sync (SYNC)
+	- Speed (SPEE) - if Sample type selected
+	- Pulse Width (PULS) - if any type except Sample or Input is selected
+	- Oscillator Sync (SYNC)
+		- Disabled (OFF)
+		- Enabled (ON)
+	- Retrigger Phase (RETR) - if any type except Sample is selected
 </details>
 <details><summary>Envelope 1 (ENV1) </summary>
 
@@ -1117,21 +1110,21 @@ The Sound menu contains the following menu hierarchy:
 </details>
 <details><summary>Voice (VOIC) </summary>
 
-- Priority (PRIO)
-    - Low
-    - Medium
-    - High
-- Polyphony Type (POLY)
-  - Auto (Can play chords, but starting a new note ends any releasing ones)
-  - Polyphonic (Can play up to MAX VOICES notes. Click for MAX VOICES sub menu to set number of voices)
-  - Monophonic (Each note stops all other notes, retriggers envelope)
-  - Legato (Each note stops all other notes, does not retrigger envelope)
-- Max Voices (VCNT)
-- Portamento (PORT)
-- Unison (UNIS)
-  - Unison Number (NUM)
-  - Unison Detune (DETU)
-  - Unison Stereo Spread (SPRE)
+	- Polyphony Type (POLY)
+		- Auto (Can play chords, but starting a new note ends any releasing ones)
+		- Polyphonic (Can play up to MAX VOICES notes. Click for MAX VOICES sub menu to set number of voices)
+		- Monophonic (Each note stops all other notes, retriggers envelope)
+		- Legato (Each note stops all other notes, does not retrigger envelope)
+	- Unison (UNIS)
+		- Unison Number (NUM)
+		- Unison Detune (DETU)
+		- Unison Stereo Spread (SPRE)
+    - Max Voices (VCNT)
+	- Portamento (PORT)
+	- Priority (PRIO)
+		- Low
+		- Medium
+		- High
 </details>
 <details><summary>Bend Range (BEND) </summary>
 
@@ -1161,27 +1154,6 @@ The Kit FX menu is accessible from Kit clips when affect entire is enabled by pr
 The Kit FX menu contains the following menu hierarchy:
 
 <blockquote>
-<details>
-<summary>Actions</summary>
-	- Audio Export (EXPO)
-		- Start Export (EXPO)
-		- Configure Export (CONF)
-			- Kit FX (KIT)
-				- Disabled (OFF)
-				- Enabled (ON)
-			- Normalization (NORM)
-				- Disabled (OFF)
-				- Enabled (ON)
-			- Export to Silence (SILE)
-				- Disabled (OFF)
-				- Enabled (ON)
-			- Song FX (SONG)
-				- Disabled (OFF)
-				- Enabled (ON)
-			- Offline Rendering (OFFR)
-				- Disabled (OFF)
-				- Enabled (ON)
-</details>
 <details><summary>Master (MASTR)</summary>
 
 	- Volume (VOLU)
@@ -1335,11 +1307,16 @@ The Kit FX menu contains the following menu hierarchy:
 		- Room Size (SIZE) (if Freeverb is Selected) or Time (if Mutable is Selected)
 		- Damping (DAMP)
 		- Width (WIDT) (if Freeverb is Selected) or Diffusion (DIFF) (if Mutable is Selected)
-  		- HPF (if Mutable is Selected)
-  		- LPF (if Mutable is Selected)
+  		- HPF (if Mutable is selected)
 		- Pan
 		- Reverb Sidechain (SIDE)
 			- Volume Ducking (VOLU)
+	
+	- Stutter (STUT)
+		- Use Song Settings (SONG)
+		- Quantize (QTZ)
+		- Reverse (REVE)
+		- Ping-Pong (PING)
 
 	- Stutter (STUT)
 		- Use Song Settings (SONG)
@@ -1817,12 +1794,17 @@ The Audio Clip menu contains the following menu hierarchy:
 
 	- Disabled (OFF)
 	- Left Input (LEFT)
+	- Left Input (Monitoring) (LEFT.)
 	- Right Input (RIGH)
+	- Right Input (Monitoring) (RIGH.)
 	- Stereo Input (STER)
-	- Balanced Input (BALA)
-	- Deluge Mix (No FX) (MIX)
-	- Deluge Output (FX) (OUTP)
+	- Stereo Input (Monitoring) (STER.)
+	- Bal. Input (BALA)
+	- Bal. Input (Monitoring) (BALA.)
+	- Deluge Mix (Pre FX) (MIX)
+	- Deluge Output (Post FX) (OUTP)
 	- Specific Track (TRAK)
+	- Specific Track (FX Processing) (TRAK.)
 </details>
 <details><summary>Specific Track (TRAK)</summary></details>
 <details><summary>Master (MASTR)</summary>
@@ -1920,10 +1902,17 @@ The Audio Clip menu contains the following menu hierarchy:
 		- Damping (DAMP)
 		- Width (WIDT) (if Freeverb is Selected) or Diffusion (DIFF) (if Mutable is Selected)
   		- HPF (if Mutable is Selected)
-  		- LPF (if Mutable is Selected)
 		- Pan
+		- HPF (if Mutable is selected)
+		- LPF (if Mutable is selected)
 		- Reverb Sidechain (SIDE)
 			- Volume Ducking (VOLU)
+	
+	- Stutter (STUT)
+		- Use Song Settings (SONG)
+		- Quantize (QTZ)
+		- Reverse (REVE)
+		- Ping-Pong (PING)
 
 	- Stutter (STUT)
 		- Use Song Settings (SONG)

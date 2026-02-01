@@ -23,7 +23,7 @@
 #include "hid/display/oled_canvas/canvas.h"
 
 class ClipMinder;
-class MIDICable;
+class MIDIDevice;
 class RootUI;
 class TimelineView;
 
@@ -119,7 +119,7 @@ public:
 	virtual bool canSeeViewUnderneath() { return false; }
 	/// Convert this clip to a clip minder. Returns true for views which manage a single clip,
 	/// false for song level views
-	virtual ClipMinder* toClipMinder() { return nullptr; }
+	virtual ClipMinder* toClipMinder() { return NULL; }
 
 	/// \brief Convert this view to a TimelineView
 	///
@@ -127,9 +127,9 @@ public:
 	virtual TimelineView* toTimelineView() { return nullptr; }
 
 	virtual void scrollFinished() {}
-	virtual bool pcReceivedForMidiLearn(MIDICable& fromCable, int32_t channel, int32_t program) { return false; }
+	virtual bool pcReceivedForMidiLearn(MIDIDevice* fromDevice, int32_t channel, int32_t program) { return false; }
 
-	virtual bool noteOnReceivedForMidiLearn(MIDICable& fromCable, int32_t channel, int32_t note, int32_t velocity) {
+	virtual bool noteOnReceivedForMidiLearn(MIDIDevice* fromDevice, int32_t channel, int32_t note, int32_t velocity) {
 		return false;
 	} // Returns whether it was used, I think?
 
@@ -140,13 +140,13 @@ public:
 	// When these return false it means they're transparent, showing what's underneath.
 	// These *must* check whether image has been supplied - if not, just return, saying whether opaque or not.
 	// Cos we need to be able to quiz these without actually getting any rendering done.
-	virtual bool renderMainPads(uint32_t whichRows = 0, RGB image[][kDisplayWidth + kSideBarWidth] = nullptr,
-	                            uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth] = nullptr,
+	virtual bool renderMainPads(uint32_t whichRows = 0, RGB image[][kDisplayWidth + kSideBarWidth] = NULL,
+	                            uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth] = NULL,
 	                            bool drawUndefinedArea = true) {
 		return false;
 	}
-	virtual bool renderSidebar(uint32_t whichRows = 0, RGB image[][kDisplayWidth + kSideBarWidth] = nullptr,
-	                           uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth] = nullptr) {
+	virtual bool renderSidebar(uint32_t whichRows = 0, RGB image[][kDisplayWidth + kSideBarWidth] = NULL,
+	                           uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth] = NULL) {
 		return false;
 	}
 	// called when back is held, used to exit menus or similar full screen views completely
@@ -157,7 +157,17 @@ public:
 	virtual void renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) = 0;
 	bool oledShowsUIUnderneath;
 
+	/// \brief When entering a UI (e.g. automationView), you may wish to open a different UI
+	///        based on the current context (e.g. automationViewArranger, automationViewAudioClip, etc.)
+	virtual UI* getUI() { return this; }
+	/// \brief What type of UI is this? e.g. UIType::ARRANGER
 	virtual UIType getUIType() = 0;
+	/// \brief What context does UI relate to? e.g. UIType could be AUTOMATION but UIContextType could be
+	///		   ARRANGER, AUDIO CLIP, INSTRUMENT CLIP
+	virtual UIType getUIContextType() { return getUIType(); }
+	/// \brief What mod controllable context is this UI using? E.g. Automation View can use the Song
+	///		   ModControllable when in Arranger but the Clip ModControllable when in a Clip.
+	virtual UIModControllableContext getUIModControllableContext() { return UIModControllableContext::NONE; }
 #if ENABLE_MATRIX_DEBUG
 	const char* getUIName();
 #endif

@@ -20,8 +20,6 @@
 #include "gui/menu_item/mpe/zone_num_member_channels.h"
 #include "gui/ui/sound_editor.h"
 #include "hid/display/display.h"
-#include "io/midi/cable_types/din.h"
-#include "io/midi/cable_types/usb_device_cable.h"
 #include "io/midi/device_specific/specific_midi_device.h"
 #include "io/midi/midi_device.h"
 #include "io/midi/midi_engine.h"
@@ -48,7 +46,7 @@ PLACE_SDRAM_BSS ConnectedUSBMIDIDevice connectedUSBMIDIDevices[USB_NUM_USBIP][MA
 
 namespace MIDIDeviceManager {
 
-NamedThingVector hostedMIDIDevices{__builtin_offsetof(MIDICableUSBHosted, name)};
+NamedThingVector hostedMIDIDevices{__builtin_offsetof(MIDIDeviceUSBHosted, name)};
 
 bool differentiatingInputsByDevice = true;
 
@@ -61,10 +59,10 @@ std::array<USBDev, USB_NUM_USBIP> usbDeviceCurrentlyBeingSetUp{};
 
 // This class represents a thing you can send midi too,
 // the virtual cable is an implementation detail
-PLACE_SDRAM_BSS MIDICableUSBUpstream upstreamUSBMIDICable1{0, false, true};
-PLACE_SDRAM_BSS MIDICableUSBUpstream upstreamUSBMIDICable2{1, true, false};
-PLACE_SDRAM_BSS MIDICableUSBUpstream upstreamUSBMIDICable3{2, false, false};
-PLACE_SDRAM_BSS MIDICableDINPorts dinMIDIPorts{};
+PLACE_SDRAM_BSS MIDIDeviceUSBUpstream upstreamUSBMIDIDevice_port1{0, false, true};
+PLACE_SDRAM_BSS MIDIDeviceUSBUpstream upstreamUSBMIDIDevice_port2{1, true, false};
+PLACE_SDRAM_BSS MIDIDeviceUSBUpstream upstreamUSBMIDIDevice_port3{2, false, false};
+PLACE_SDRAM_BSS MIDIDeviceDINPorts dinMIDIPorts{};
 
 uint8_t lowestLastMemberChannelOfLowerZoneOnConnectedOutput = 15;
 uint8_t highestLastMemberChannelOfUpperZoneOnConnectedOutput = 0;
@@ -73,12 +71,12 @@ bool anyChangesToSave = false;
 
 // Gets called within UITimerManager, which may get called during SD card routine.
 void slowRoutine() {
-	upstreamUSBMIDICable1.sendMCMsNowIfNeeded();
-	upstreamUSBMIDICable2.sendMCMsNowIfNeeded();
+	upstreamUSBMIDIDevice_port1.sendMCMsNowIfNeeded();
+	upstreamUSBMIDIDevice_port2.sendMCMsNowIfNeeded();
 	// port3 is not used for channel data
 
 	for (int32_t d = 0; d < hostedMIDIDevices.getNumElements(); d++) {
-		MIDICableUSBHosted* device = (MIDICableUSBHosted*)hostedMIDIDevices.getElement(d);
+		MIDIDeviceUSBHosted* device = (MIDIDeviceUSBHosted*)hostedMIDIDevices.getElement(d);
 		device->sendMCMsNowIfNeeded();
 
 		// This routine placed here because for whatever reason we can't send sysex from hostedDeviceConfigured
@@ -104,7 +102,7 @@ extern "C" void giveDetailsOfDeviceBeingSetUp(int32_t ip, char const* name, uint
 }
 
 // name can be NULL, or an empty String
-MIDICableUSBHosted* getOrCreateHostedMIDIDeviceFromDetails(String* name, uint16_t vendorId, uint16_t productId) {
+MIDIDeviceUSBHosted* getOrCreateHostedMIDIDeviceFromDetails(String* name, uint16_t vendorId, uint16_t productId) {
 
 	// Do we know any details about this device already?
 
@@ -118,7 +116,7 @@ MIDICableUSBHosted* getOrCreateHostedMIDIDeviceFromDetails(String* name, uint16_
 
 		// If we'd already seen it before...
 		if (foundExact) {
-			auto* device = static_cast<MIDICableUSBHosted*>(hostedMIDIDevices.getElement(i));
+			MIDIDeviceUSBHosted* device = recastSpecificMidiDevice(hostedMIDIDevices.getElement(i));
 
 			// Update vendor and product id, if we have those
 			if (vendorId) {
@@ -132,7 +130,7 @@ MIDICableUSBHosted* getOrCreateHostedMIDIDeviceFromDetails(String* name, uint16_
 
 	// Ok, try searching by vendor / product id
 	for (int32_t i = 0; i < hostedMIDIDevices.getNumElements(); i++) {
-		auto* candidate = static_cast<MIDICableUSBHosted*>(hostedMIDIDevices.getElement(i));
+		MIDIDeviceUSBHosted* candidate = recastSpecificMidiDevice(hostedMIDIDevices.getElement(i));
 
 		if (candidate->vendorId == vendorId && candidate->productId == productId) {
 			// Update its name - if we got one and it's different
@@ -145,28 +143,28 @@ MIDICableUSBHosted* getOrCreateHostedMIDIDeviceFromDetails(String* name, uint16_
 
 	bool success = hostedMIDIDevices.ensureEnoughSpaceAllocated(1);
 	if (!success) {
-		return nullptr;
+		return NULL;
 	}
 
-	MIDICableUSBHosted* device = nullptr;
+	MIDIDeviceUSBHosted* device = NULL;
 
 	SpecificMidiDeviceType devType = getSpecificMidiDeviceType(vendorId, productId);
 	if (devType == SpecificMidiDeviceType::LUMI_KEYS) {
 		void* memory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(MIDIDeviceLumiKeys));
 		if (!memory) {
-			return nullptr;
+			return NULL;
 		}
 
 		MIDIDeviceLumiKeys* instDevice = new (memory) MIDIDeviceLumiKeys();
 		device = instDevice;
 	}
 	else {
-		void* memory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(MIDICableUSBHosted));
+		void* memory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(MIDIDeviceUSBHosted));
 		if (!memory) {
-			return nullptr;
+			return NULL;
 		}
 
-		MIDICableUSBHosted* instDevice = new (memory) MIDICableUSBHosted();
+		MIDIDeviceUSBHosted* instDevice = new (memory) MIDIDeviceUSBHosted();
 		device = instDevice;
 	}
 
@@ -187,25 +185,25 @@ MIDICableUSBHosted* getOrCreateHostedMIDIDeviceFromDetails(String* name, uint16_
 	return device;
 }
 
-void recountSmallestMPEZonesForCable(MIDICable& cable) {
-	if (!cable.connectionFlags) {
+void recountSmallestMPEZonesForDevice(MIDIDevice* device) {
+	if (!device->connectionFlags) {
 		return;
 	}
 
-	if (cable.ports[MIDI_DIRECTION_OUTPUT_FROM_DELUGE].mpeLowerZoneLastMemberChannel
-	    && cable.ports[MIDI_DIRECTION_OUTPUT_FROM_DELUGE].mpeLowerZoneLastMemberChannel
+	if (device->ports[MIDI_DIRECTION_OUTPUT_FROM_DELUGE].mpeLowerZoneLastMemberChannel
+	    && device->ports[MIDI_DIRECTION_OUTPUT_FROM_DELUGE].mpeLowerZoneLastMemberChannel
 	           < lowestLastMemberChannelOfLowerZoneOnConnectedOutput) {
 
 		lowestLastMemberChannelOfLowerZoneOnConnectedOutput =
-		    cable.ports[MIDI_DIRECTION_OUTPUT_FROM_DELUGE].mpeLowerZoneLastMemberChannel;
+		    device->ports[MIDI_DIRECTION_OUTPUT_FROM_DELUGE].mpeLowerZoneLastMemberChannel;
 	}
 
-	if (cable.ports[MIDI_DIRECTION_OUTPUT_FROM_DELUGE].mpeUpperZoneLastMemberChannel != 15
-	    && cable.ports[MIDI_DIRECTION_OUTPUT_FROM_DELUGE].mpeUpperZoneLastMemberChannel
+	if (device->ports[MIDI_DIRECTION_OUTPUT_FROM_DELUGE].mpeUpperZoneLastMemberChannel != 15
+	    && device->ports[MIDI_DIRECTION_OUTPUT_FROM_DELUGE].mpeUpperZoneLastMemberChannel
 	           > highestLastMemberChannelOfUpperZoneOnConnectedOutput) {
 
 		highestLastMemberChannelOfUpperZoneOnConnectedOutput =
-		    cable.ports[MIDI_DIRECTION_OUTPUT_FROM_DELUGE].mpeUpperZoneLastMemberChannel;
+		    device->ports[MIDI_DIRECTION_OUTPUT_FROM_DELUGE].mpeUpperZoneLastMemberChannel;
 	}
 }
 
@@ -213,21 +211,21 @@ void recountSmallestMPEZones() {
 	lowestLastMemberChannelOfLowerZoneOnConnectedOutput = 15;
 	highestLastMemberChannelOfUpperZoneOnConnectedOutput = 0;
 
-	recountSmallestMPEZonesForCable(upstreamUSBMIDICable1);
-	recountSmallestMPEZonesForCable(upstreamUSBMIDICable2);
-	recountSmallestMPEZonesForCable(dinMIDIPorts);
+	recountSmallestMPEZonesForDevice(&upstreamUSBMIDIDevice_port1);
+	recountSmallestMPEZonesForDevice(&upstreamUSBMIDIDevice_port2);
+	recountSmallestMPEZonesForDevice(&dinMIDIPorts);
 
 	for (int32_t d = 0; d < hostedMIDIDevices.getNumElements(); d++) {
-		MIDICableUSBHosted* cable = (MIDICableUSBHosted*)hostedMIDIDevices.getElement(d);
-		recountSmallestMPEZonesForCable(*cable);
+		MIDIDeviceUSBHosted* device = (MIDIDeviceUSBHosted*)hostedMIDIDevices.getElement(d);
+		recountSmallestMPEZonesForDevice(device);
 	}
 }
 
 // Create the midi device configuration and add to the USB midi array
 extern "C" void hostedDeviceConfigured(int32_t ip, int32_t midiDeviceNum) {
-	MIDICableUSBHosted* device = getOrCreateHostedMIDIDeviceFromDetails(&usbDeviceCurrentlyBeingSetUp[ip].name,
-	                                                                    usbDeviceCurrentlyBeingSetUp[ip].vendorId,
-	                                                                    usbDeviceCurrentlyBeingSetUp[ip].productId);
+	MIDIDeviceUSBHosted* device = getOrCreateHostedMIDIDeviceFromDetails(&usbDeviceCurrentlyBeingSetUp[ip].name,
+	                                                                     usbDeviceCurrentlyBeingSetUp[ip].vendorId,
+	                                                                     usbDeviceCurrentlyBeingSetUp[ip].productId);
 
 	usbDeviceCurrentlyBeingSetUp[ip].name.clear(); // Save some memory. Not strictly necessary
 
@@ -241,7 +239,7 @@ extern "C" void hostedDeviceConfigured(int32_t ip, int32_t midiDeviceNum) {
 	connectedDevice->setup();
 	int32_t ports = connectedDevice->maxPortConnected;
 	for (int32_t i = 0; i <= ports; i++) {
-		connectedDevice->cable[i] = device;
+		connectedDevice->device[i] = device;
 	}
 
 	connectedDevice->sq = 0;
@@ -279,11 +277,11 @@ extern "C" void hostedDeviceDetached(int32_t ip, int32_t midiDeviceNum) {
 	ConnectedUSBMIDIDevice* connectedDevice = &connectedUSBMIDIDevices[ip][midiDeviceNum];
 	int32_t ports = connectedDevice->maxPortConnected;
 	for (int32_t i = 0; i <= ports; i++) {
-		MIDICableUSB* device = connectedDevice->cable[i];
+		MIDIDeviceUSB* device = connectedDevice->device[i];
 		if (device) { // Surely always has one?
 			device->connectionFlags &= ~(1 << midiDeviceNum);
 		}
-		connectedDevice->cable[i] = nullptr;
+		connectedDevice->device[i] = NULL;
 	}
 	recountSmallestMPEZones();
 }
@@ -295,17 +293,17 @@ extern "C" void configuredAsPeripheral(int32_t ip) {
 
 	// add second port here
 	connectedDevice->setup();
-	connectedDevice->cable[0] = &upstreamUSBMIDICable1;
-	connectedDevice->cable[1] = &upstreamUSBMIDICable2;
-	connectedDevice->cable[2] = &upstreamUSBMIDICable3;
+	connectedDevice->device[0] = &upstreamUSBMIDIDevice_port1;
+	connectedDevice->device[1] = &upstreamUSBMIDIDevice_port2;
+	connectedDevice->device[2] = &upstreamUSBMIDIDevice_port3;
 	connectedDevice->maxPortConnected = 2;
 	connectedDevice->canHaveMIDISent = 1;
 
 	anyUSBSendingStillHappening[ip] = 0; // Initialize this. There's obviously nothing sending yet right now.
 
-	upstreamUSBMIDICable1.connectedNow(0);
-	upstreamUSBMIDICable2.connectedNow(0);
-	upstreamUSBMIDICable3.connectedNow(0);
+	upstreamUSBMIDIDevice_port1.connectedNow(0);
+	upstreamUSBMIDIDevice_port2.connectedNow(0);
+	upstreamUSBMIDIDevice_port3.connectedNow(0);
 	recountSmallestMPEZones();
 }
 
@@ -313,11 +311,11 @@ extern "C" void detachedAsPeripheral(int32_t ip) {
 	// will need to reset all devices if more are added
 	int32_t ports = connectedUSBMIDIDevices[ip][0].maxPortConnected;
 	for (int32_t i = 0; i <= ports; i++) {
-		connectedUSBMIDIDevices[ip][0].cable[i] = nullptr;
+		connectedUSBMIDIDevices[ip][0].device[i] = NULL;
 	}
-	upstreamUSBMIDICable1.connectionFlags = 0;
-	upstreamUSBMIDICable2.connectionFlags = 0;
-	upstreamUSBMIDICable3.connectionFlags = 0;
+	upstreamUSBMIDIDevice_port1.connectionFlags = 0;
+	upstreamUSBMIDIDevice_port2.connectionFlags = 0;
+	upstreamUSBMIDIDevice_port3.connectionFlags = 0;
 	anyUSBSendingStillHappening[ip] = 0; // Reset this again. Been meaning to do this, and can no longer quite remember
 	                                     // reason or whether technically essential, but adds to safety at least.
 
@@ -325,12 +323,12 @@ extern "C" void detachedAsPeripheral(int32_t ip) {
 }
 
 // Returns NULL if insufficient details found, or not enough RAM to create
-MIDICable* readDeviceReferenceFromFile(Deserializer& reader) {
+MIDIDevice* readDeviceReferenceFromFile(Deserializer& reader) {
 
 	uint16_t vendorId = 0;
 	uint16_t productId = 0;
 	String name;
-	MIDICable* device = nullptr;
+	MIDIDevice* device = NULL;
 
 	char const* tagName;
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
@@ -346,13 +344,13 @@ MIDICable* readDeviceReferenceFromFile(Deserializer& reader) {
 		else if (!strcmp(tagName, "port")) {
 			char const* port = reader.readTagOrAttributeValue();
 			if (!strcmp(port, "upstreamUSB")) {
-				device = &upstreamUSBMIDICable1;
+				device = &upstreamUSBMIDIDevice_port1;
 			}
 			else if (!strcmp(port, "upstreamUSB2")) {
-				device = &upstreamUSBMIDICable2;
+				device = &upstreamUSBMIDIDevice_port2;
 			}
 			else if (!strcmp(port, "upstreamUSB3")) {
-				device = &upstreamUSBMIDICable3;
+				device = &upstreamUSBMIDIDevice_port3;
 			}
 			else if (!strcmp(port, "din")) {
 				device = &dinMIDIPorts;
@@ -371,54 +369,76 @@ MIDICable* readDeviceReferenceFromFile(Deserializer& reader) {
 		return getOrCreateHostedMIDIDeviceFromDetails(&name, vendorId, productId); // Will return NULL if error.
 	}
 
-	return nullptr;
-}
-
-static MIDICable* readCableFromFlash(uint8_t const* memory) {
-	uint16_t vendorId = *(uint16_t const*)memory;
-
-	MIDICable* cable;
-
-	if (vendorId == VENDOR_ID_NONE) {
-		cable = nullptr;
-	}
-	else if (vendorId == VENDOR_ID_UPSTREAM_USB) {
-		cable = &upstreamUSBMIDICable1;
-	}
-	else if (vendorId == VENDOR_ID_UPSTREAM_USB2) {
-		cable = &upstreamUSBMIDICable2;
-	}
-	else if (vendorId == VENDOR_ID_UPSTREAM_USB3) {
-		cable = &upstreamUSBMIDICable3;
-	}
-	else if (vendorId == VENDOR_ID_DIN) {
-		cable = &dinMIDIPorts;
-	}
-	else {
-		uint16_t productId = *(uint16_t const*)(memory + 2);
-		cable = getOrCreateHostedMIDIDeviceFromDetails(nullptr, vendorId, productId);
-	}
-
-	return cable;
+	return NULL;
 }
 
 void readDeviceReferenceFromFlash(GlobalMIDICommand whichCommand, uint8_t const* memory) {
-	midiEngine.globalMIDICommands[util::to_underlying(whichCommand)].cable = readCableFromFlash(memory);
+
+	uint16_t vendorId = *(uint16_t const*)memory;
+
+	MIDIDevice* device;
+
+	if (vendorId == VENDOR_ID_NONE) {
+		device = NULL;
+	}
+	else if (vendorId == VENDOR_ID_UPSTREAM_USB) {
+		device = &upstreamUSBMIDIDevice_port1;
+	}
+	else if (vendorId == VENDOR_ID_UPSTREAM_USB2) {
+		device = &upstreamUSBMIDIDevice_port2;
+	}
+	else if (vendorId == VENDOR_ID_UPSTREAM_USB3) {
+		device = &upstreamUSBMIDIDevice_port3;
+	}
+	else if (vendorId == VENDOR_ID_DIN) {
+		device = &dinMIDIPorts;
+	}
+	else {
+		uint16_t productId = *(uint16_t const*)(memory + 2);
+		device = getOrCreateHostedMIDIDeviceFromDetails(NULL, vendorId, productId);
+	}
+
+	midiEngine.globalMIDICommands[util::to_underlying(whichCommand)].device = device;
 }
 
 void writeDeviceReferenceToFlash(GlobalMIDICommand whichCommand, uint8_t* memory) {
-	if (midiEngine.globalMIDICommands[util::to_underlying(whichCommand)].cable) {
-		midiEngine.globalMIDICommands[util::to_underlying(whichCommand)].cable->writeToFlash(memory);
+	if (midiEngine.globalMIDICommands[util::to_underlying(whichCommand)].device) {
+		midiEngine.globalMIDICommands[util::to_underlying(whichCommand)].device->writeToFlash(memory);
 	}
 }
 
 void readMidiFollowDeviceReferenceFromFlash(MIDIFollowChannelType whichType, uint8_t const* memory) {
-	midiEngine.midiFollowChannelType[util::to_underlying(whichType)].cable = readCableFromFlash(memory);
+
+	uint16_t vendorId = *(uint16_t const*)memory;
+
+	MIDIDevice* device;
+
+	if (vendorId == VENDOR_ID_NONE) {
+		device = NULL;
+	}
+	else if (vendorId == VENDOR_ID_UPSTREAM_USB) {
+		device = &upstreamUSBMIDIDevice_port1;
+	}
+	else if (vendorId == VENDOR_ID_UPSTREAM_USB2) {
+		device = &upstreamUSBMIDIDevice_port2;
+	}
+	else if (vendorId == VENDOR_ID_UPSTREAM_USB3) {
+		device = &upstreamUSBMIDIDevice_port3;
+	}
+	else if (vendorId == VENDOR_ID_DIN) {
+		device = &dinMIDIPorts;
+	}
+	else {
+		uint16_t productId = *(uint16_t const*)(memory + 2);
+		device = getOrCreateHostedMIDIDeviceFromDetails(NULL, vendorId, productId);
+	}
+
+	midiEngine.midiFollowChannelType[util::to_underlying(whichType)].device = device;
 }
 
 void writeMidiFollowDeviceReferenceToFlash(MIDIFollowChannelType whichType, uint8_t* memory) {
-	if (midiEngine.midiFollowChannelType[util::to_underlying(whichType)].cable) {
-		midiEngine.midiFollowChannelType[util::to_underlying(whichType)].cable->writeToFlash(memory);
+	if (midiEngine.midiFollowChannelType[util::to_underlying(whichType)].device) {
+		midiEngine.midiFollowChannelType[util::to_underlying(whichType)].device->writeToFlash(memory);
 	}
 }
 
@@ -428,29 +448,35 @@ void writeDevicesToFile() {
 	}
 	anyChangesToSave = false;
 
-	bool anyWorthWritting = dinMIDIPorts.worthWritingToFile() || upstreamUSBMIDICable1.worthWritingToFile()
-	                        || upstreamUSBMIDICable2.worthWritingToFile();
-	if (!anyWorthWritting) {
-		for (int32_t d = 0; d < hostedMIDIDevices.getNumElements(); d++) {
-			MIDICableUSBHosted* device = (MIDICableUSBHosted*)hostedMIDIDevices.getElement(d);
-			if (device->worthWritingToFile()) {
-				anyWorthWritting = true;
-				break;
-			}
+	// First, see if it's even worth writing anything
+	if (dinMIDIPorts.worthWritingToFile()) {
+		goto worthIt;
+	}
+	if (upstreamUSBMIDIDevice_port1.worthWritingToFile()) {
+		goto worthIt;
+	}
+	if (upstreamUSBMIDIDevice_port2.worthWritingToFile()) {
+		goto worthIt;
+	}
+
+	for (int32_t d = 0; d < hostedMIDIDevices.getNumElements(); d++) {
+		MIDIDeviceUSBHosted* device = (MIDIDeviceUSBHosted*)hostedMIDIDevices.getElement(d);
+		if (device->worthWritingToFile()) {
+			goto worthIt;
 		}
 	}
 
-	if (!anyWorthWritting) {
-		// If still here, nothing worth writing. Delete the file if there was one.
-		f_unlink(MIDI_DEVICES_XML); // May give error, but no real consequence from that.
-		return;
-	}
+	// If still here, nothing worth writing. Delete the file if there was one.
+	f_unlink(MIDI_DEVICES_XML); // May give error, but no real consequence from that.
+	return;
 
+worthIt:
 	Error error = StorageManager::createXMLFile(MIDI_DEVICES_XML, smSerializer, true);
 	if (error != Error::NONE) {
 		return;
 	}
 
+	MIDIDeviceUSBHosted* specificMIDIDevice = NULL;
 	Serializer& writer = GetSerializer();
 	writer.writeOpeningTagBeginning("midiDevices");
 	writer.writeFirmwareVersion();
@@ -460,25 +486,30 @@ void writeDevicesToFile() {
 	if (dinMIDIPorts.worthWritingToFile()) {
 		dinMIDIPorts.writeToFile(writer, "dinPorts");
 	}
-	if (upstreamUSBMIDICable1.worthWritingToFile()) {
-		upstreamUSBMIDICable1.writeToFile(writer, "upstreamUSBDevice");
+	if (upstreamUSBMIDIDevice_port1.worthWritingToFile()) {
+		upstreamUSBMIDIDevice_port1.writeToFile(writer, "upstreamUSBDevice");
 	}
-	if (upstreamUSBMIDICable2.worthWritingToFile()) {
-		upstreamUSBMIDICable2.writeToFile(writer, "upstreamUSBDevice2");
+	if (upstreamUSBMIDIDevice_port2.worthWritingToFile()) {
+		upstreamUSBMIDIDevice_port2.writeToFile(writer, "upstreamUSBDevice2");
 	}
 
 	for (int32_t d = 0; d < hostedMIDIDevices.getNumElements(); d++) {
-		MIDICableUSBHosted* device = (MIDICableUSBHosted*)hostedMIDIDevices.getElement(d);
+		MIDIDeviceUSBHosted* device = (MIDIDeviceUSBHosted*)hostedMIDIDevices.getElement(d);
 		if (device->worthWritingToFile()) {
 			device->writeToFile(writer, "hostedUSBDevice");
 		}
 		// Stow this for the hook  point later
-		device->hookOnWriteHostedDeviceToFile();
+		specificMIDIDevice = recastSpecificMidiDevice(device);
 	}
 
 	writer.writeClosingTag("midiDevices");
 
 	writer.closeFileAfterWriting();
+
+	// Hook point for Hosted USB MIDI Device
+	if (specificMIDIDevice != NULL) {
+		specificMIDIDevice->hookOnWriteHostedDeviceToFile();
+	}
 }
 
 bool successfullyReadDevicesFromFile = false; // We'll only do this one time
@@ -519,13 +550,13 @@ void readDevicesFromFile() {
 			dinMIDIPorts.readFromFile(reader);
 		}
 		else if (!strcmp(tagName, "upstreamUSBDevice")) {
-			upstreamUSBMIDICable1.readFromFile(reader);
+			upstreamUSBMIDIDevice_port1.readFromFile(reader);
 		}
 		else if (!strcmp(tagName, "upstreamUSBDevice2")) {
-			upstreamUSBMIDICable2.readFromFile(reader);
+			upstreamUSBMIDIDevice_port2.readFromFile(reader);
 		}
 		else if (!strcmp(tagName, "upstreamUSBDevice3")) {
-			upstreamUSBMIDICable3.readFromFile(reader);
+			upstreamUSBMIDIDevice_port3.readFromFile(reader);
 		}
 		else if (!strcmp(tagName, "hostedUSBDevice")) {
 			readAHostedDeviceFromFile(reader);
@@ -544,7 +575,7 @@ void readDevicesFromFile() {
 }
 
 void readAHostedDeviceFromFile(Deserializer& reader) {
-	MIDICableUSBHosted* device = nullptr;
+	MIDIDeviceUSBHosted* device = NULL;
 
 	String name;
 	uint16_t vendorId;
@@ -575,8 +606,8 @@ checkDevice:
 			}
 
 			if (device) {
-				device->ports[whichPort].readFromFile(
-				    reader, (whichPort == MIDI_DIRECTION_OUTPUT_FROM_DELUGE) ? device : nullptr);
+				device->ports[whichPort].readFromFile(reader,
+				                                      (whichPort == MIDI_DIRECTION_OUTPUT_FROM_DELUGE) ? device : NULL);
 			}
 		}
 		else if (!strcmp(tagName, "output")) {

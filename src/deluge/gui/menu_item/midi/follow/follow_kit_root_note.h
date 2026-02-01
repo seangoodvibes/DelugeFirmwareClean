@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2014-2023 Synthstrom Audible Limited
+ * Copyright (c) 2024 Sean Ditny
  *
  * This file is part of The Synthstrom Audible Deluge Firmware.
  *
@@ -14,6 +14,7 @@
  * You should have received a copy of the GNU General Public License along with this program.
  * If not, see <https://www.gnu.org/licenses/>.
  */
+
 #pragma once
 #include "gui/menu_item/integer.h"
 #include "gui/ui/sound_editor.h"
@@ -30,7 +31,7 @@ public:
 	[[nodiscard]] int32_t getMaxValue() const override { return kMaxMIDIValue; }
 	bool allowsLearnMode() override { return true; }
 
-	bool learnNoteOn(MIDICable& cable, int32_t channel, int32_t noteCode) override {
+	bool learnNoteOn(MIDIDevice* device, int32_t channel, int32_t noteCode) {
 		this->setValue(noteCode);
 		midiEngine.midiFollowKitRootNote = noteCode;
 

@@ -17,7 +17,6 @@
 
 #include "model/instrument/kit.h"
 #include "definitions_cxx.hpp"
-#include "dsp/stereo_sample.h"
 #include "gui/ui/sound_editor.h"
 #include "gui/ui/ui.h"
 #include "gui/views/automation_view.h"
@@ -75,7 +74,7 @@ Kit::~Kit() {
 }
 
 Drum* Kit::getNextDrum(Drum* fromDrum) {
-	if (fromDrum == nullptr) {
+	if (fromDrum == NULL) {
 		return firstDrum;
 	}
 	else {
@@ -85,7 +84,7 @@ Drum* Kit::getNextDrum(Drum* fromDrum) {
 
 Drum* Kit::getPrevDrum(Drum* fromDrum) {
 	if (fromDrum == firstDrum) {
-		return nullptr;
+		return NULL;
 	}
 
 	Drum* thisDrum = firstDrum;
@@ -107,7 +106,7 @@ bool Kit::writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Son
 	}
 	// saving song
 	else {
-		paramManager = nullptr;
+		paramManager = NULL;
 
 		// If no activeClip, that means no Clip has this Instrument, so there should be a backedUpParamManager that we
 		// should use
@@ -116,7 +115,7 @@ bool Kit::writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Son
 		}
 	}
 
-	GlobalEffectableForClip::writeAttributesToFile(writer, clipForSavingOutputOnly == nullptr);
+	GlobalEffectableForClip::writeAttributesToFile(writer, clipForSavingOutputOnly == NULL);
 
 	writer.writeOpeningTagEnd();
 	// Attributes end
@@ -127,13 +126,13 @@ bool Kit::writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Son
 			midiInput.writeNoteToFile(writer, "MIDIInput");
 		}
 	}
-	GlobalEffectableForClip::writeTagsToFile(writer, paramManager, clipForSavingOutputOnly == nullptr);
+	GlobalEffectableForClip::writeTagsToFile(writer, paramManager, clipForSavingOutputOnly == NULL);
 
 	writer.writeArrayStart("soundSources"); // TODO: change this?
 	int32_t selectedDrumIndex = -1;
 	int32_t drumIndex = 0;
 
-	Drum* newFirstDrum = nullptr;
+	Drum* newFirstDrum = NULL;
 	Drum** newLastDrum = &newFirstDrum;
 
 	Clip* clipToTakeDrumOrderFrom = clipForSavingOutputOnly;
@@ -150,7 +149,7 @@ bool Kit::writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Son
 			if (thisNoteRow->drum) {
 				Drum* drum = thisNoteRow->drum;
 
-				ParamManagerForTimeline* paramManagerForDrum = nullptr;
+				ParamManagerForTimeline* paramManagerForDrum = NULL;
 
 				// If saving Kit (not Song)
 				if (clipForSavingOutputOnly) {
@@ -158,11 +157,11 @@ bool Kit::writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Son
 				}
 				// Or if saving Song, we know there's a NoteRow, so no need to save the ParamManager
 
-				writeDrumToFile(writer, drum, paramManagerForDrum, (clipForSavingOutputOnly == nullptr),
+				writeDrumToFile(writer, drum, paramManagerForDrum, (clipForSavingOutputOnly == NULL),
 				                &selectedDrumIndex, &drumIndex, song);
 
 				removeDrumFromLinkedList(drum);
-				drum->next = nullptr;
+				drum->next = NULL;
 				*newLastDrum = drum;
 				newLastDrum = &drum->next;
 			}
@@ -178,7 +177,7 @@ bool Kit::writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Son
 			break;
 		}
 
-		ParamManager* paramManagerForDrum = nullptr;
+		ParamManager* paramManagerForDrum = NULL;
 
 		// If saving Kit (not song), only save Drums if some other NoteRow in the song has it - in which case, save as
 		// "default" the params from that NoteRow
@@ -231,7 +230,7 @@ bool Kit::writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Son
 			}
 		}
 
-		writeDrumToFile(writer, thisDrum, paramManagerForDrum, clipForSavingOutputOnly == nullptr, &selectedDrumIndex,
+		writeDrumToFile(writer, thisDrum, paramManagerForDrum, clipForSavingOutputOnly == NULL, &selectedDrumIndex,
 		                &drumIndex, song);
 
 moveOn:
@@ -282,8 +281,8 @@ doReadDrum:
 					if (error != Error::NONE) {
 						return error;
 					}
-					reader.match('}');             // Exit value.
-					reader.exitTag(nullptr, true); // Exit box.
+					reader.match('}');          // Exit value.
+					reader.exitTag(NULL, true); // Exit box.
 				}
 				else if (!strcmp(tagName, "midiOutput")) {
 					drumType = DrumType::MIDI;
@@ -422,7 +421,7 @@ void Kit::loadCrucialAudioFilesOnly() {
 
 void Kit::addDrum(Drum* newDrum) {
 	Drum** prevPointer = &firstDrum;
-	while (*prevPointer != nullptr) {
+	while (*prevPointer != NULL) {
 		prevPointer = &((*prevPointer)->next);
 	}
 	*prevPointer = newDrum;
@@ -452,7 +451,7 @@ void Kit::removeDrumFromLinkedList(Drum* drum) {
 
 void Kit::drumRemoved(Drum* drum) {
 	if (selectedDrum == drum) {
-		selectedDrum = nullptr;
+		selectedDrum = NULL;
 	}
 
 #if ALPHA_OR_BETA_VERSION
@@ -464,13 +463,13 @@ void Kit::drumRemoved(Drum* drum) {
 }
 
 Drum* Kit::getFirstUnassignedDrum(InstrumentClip* clip) {
-	for (Drum* thisDrum = firstDrum; thisDrum != nullptr; thisDrum = thisDrum->next) {
+	for (Drum* thisDrum = firstDrum; thisDrum != NULL; thisDrum = thisDrum->next) {
 		if (!clip->getNoteRowForDrum(thisDrum)) {
 			return thisDrum;
 		}
 	}
 
-	return nullptr;
+	return NULL;
 }
 
 int32_t Kit::getDrumIndex(Drum* drum) {
@@ -518,19 +517,19 @@ SoundDrum* Kit::getDrumFromName(char const* name, bool onlyIfNoNoteRow) {
 		}
 	}
 
-	return nullptr;
+	return NULL;
 }
 
 void Kit::cutAllSound() {
 	for (Drum* thisDrum = firstDrum; thisDrum; thisDrum = thisDrum->next) {
-		thisDrum->killAllVoices();
+		thisDrum->unassignAllVoices();
 	}
 }
 
 // Beware - unlike usual, modelStack, a ModelStackWithThreeMainThings*,  might have a NULL timelineCounter
-bool Kit::renderGlobalEffectableForClip(ModelStackWithTimelineCounter* modelStack,
-                                        std::span<StereoSample> globalEffectableBuffer, int32_t* bufferToTransferTo,
-                                        int32_t* reverbBuffer, int32_t reverbAmountAdjust, int32_t sideChainHitPending,
+bool Kit::renderGlobalEffectableForClip(ModelStackWithTimelineCounter* modelStack, StereoSample* globalEffectableBuffer,
+                                        int32_t* bufferToTransferTo, int32_t numSamples, int32_t* reverbBuffer,
+                                        int32_t reverbAmountAdjust, int32_t sideChainHitPending,
                                         bool shouldLimitDelayFeedback, bool isClipActive, int32_t pitchAdjust,
                                         int32_t amplitudeAtStart, int32_t amplitudeAtEnd) {
 	bool rendered = false;
@@ -549,7 +548,7 @@ bool Kit::renderGlobalEffectableForClip(ModelStackWithTimelineCounter* modelStac
 		}
 
 		ParamManager* drumParamManager;
-		NoteRow* thisNoteRow = nullptr;
+		NoteRow* thisNoteRow = NULL;
 		int32_t noteRowIndex;
 
 		if (activeClip) {
@@ -559,7 +558,7 @@ bool Kit::renderGlobalEffectableForClip(ModelStackWithTimelineCounter* modelStac
 			// the new Clip. In a perfect world, maybe we'd instead have it check and cut the voice / Drum on switch.
 			// This used to be E255
 			if (!thisNoteRow) {
-				soundDrum->killAllVoices();
+				soundDrum->unassignAllVoices();
 				continue;
 			}
 			drumParamManager = &thisNoteRow->paramManager;
@@ -572,8 +571,8 @@ bool Kit::renderGlobalEffectableForClip(ModelStackWithTimelineCounter* modelStac
 		ModelStackWithThreeMainThings* modelStackWithThreeMainThings =
 		    modelStack->addNoteRow(noteRowIndex, thisNoteRow)->addOtherTwoThings(soundDrum, drumParamManager);
 
-		soundDrum->render(modelStackWithThreeMainThings, globalEffectableBuffer, reverbBuffer, sideChainHitPending,
-		                  reverbAmountAdjust, shouldLimitDelayFeedback, pitchAdjust,
+		soundDrum->render(modelStackWithThreeMainThings, globalEffectableBuffer, numSamples, reverbBuffer,
+		                  sideChainHitPending, reverbAmountAdjust, shouldLimitDelayFeedback, pitchAdjust,
 		                  nullptr); // According to our volume, we tell Drums to send less reverb
 		rendered = true;
 	}
@@ -607,7 +606,7 @@ yesTickParamManager:
 					ModelStackWithThreeMainThings* modelStackWithThreeMainThings =
 					    modelStack->addNoteRow(i, thisNoteRow)
 					        ->addOtherTwoThings((SoundDrum*)thisNoteRow->drum, &thisNoteRow->paramManager);
-					thisNoteRow->paramManager.tickSamples(globalEffectableBuffer.size(), modelStackWithThreeMainThings);
+					thisNoteRow->paramManager.tickSamples(numSamples, modelStackWithThreeMainThings);
 					continue;
 				}
 
@@ -662,9 +661,9 @@ yesTickParamManager:
 	return rendered;
 }
 
-void Kit::renderOutput(ModelStack* modelStack, std::span<StereoSample> output, int32_t* reverbBuffer,
-                       int32_t reverbAmountAdjust, int32_t sideChainHitPending, bool shouldLimitDelayFeedback,
-                       bool isClipActive) {
+void Kit::renderOutput(ModelStack* modelStack, StereoSample* outputBuffer, StereoSample* outputBufferEnd,
+                       int32_t numSamples, int32_t* reverbBuffer, int32_t reverbAmountAdjust,
+                       int32_t sideChainHitPending, bool shouldLimitDelayFeedback, bool isClipActive) {
 
 	ParamManager* paramManager = getParamManager(modelStack->song);
 
@@ -672,7 +671,7 @@ void Kit::renderOutput(ModelStack* modelStack, std::span<StereoSample> output, i
 	// Beware - modelStackWithThreeMainThings might have a NULL timelineCounter
 
 	// Kit arp, get arp settings, perform setup and render arp pre-output
-	setupAndRenderArpPreOutput(modelStackWithTimelineCounter, paramManager, output);
+	setupAndRenderArpPreOutput(modelStackWithTimelineCounter, paramManager, numSamples);
 
 	// if you're exporting drum stems and includeKitFX configuration setting is disabled
 	// render kit row without kit affect entire FX (but leave in kit affect entire pitch adjustment)
@@ -684,22 +683,21 @@ void Kit::renderOutput(ModelStack* modelStack, std::span<StereoSample> output, i
 		    getFinalParameterValueExp(kMaxSampleValue, unpatchedParams->getValue(params::UNPATCHED_PITCH_ADJUST) >> 3);
 
 		GlobalEffectableForClip::renderedLastTime = renderGlobalEffectableForClip(
-		    modelStackWithTimelineCounter, output, nullptr, reverbBuffer, reverbAmountAdjust, sideChainHitPending,
-		    shouldLimitDelayFeedback, isClipActive, pitchAdjust, 134217728, 134217728);
+		    modelStackWithTimelineCounter, outputBuffer, NULL, numSamples, reverbBuffer, reverbAmountAdjust,
+		    sideChainHitPending, shouldLimitDelayFeedback, isClipActive, pitchAdjust, 134217728, 134217728);
 	}
 	// render kit row with kit affect entire FX
 	else {
-		GlobalEffectableForClip::renderOutput(modelStackWithTimelineCounter, paramManager, output, reverbBuffer,
-		                                      reverbAmountAdjust, sideChainHitPending, shouldLimitDelayFeedback,
-		                                      isClipActive, OutputType::KIT, recorder);
+		GlobalEffectableForClip::renderOutput(modelStackWithTimelineCounter, paramManager, outputBuffer, numSamples,
+		                                      reverbBuffer, reverbAmountAdjust, sideChainHitPending,
+		                                      shouldLimitDelayFeedback, isClipActive, OutputType::KIT, recorder);
 	}
 
-	// For Midi and Gate rows, we need to call the render method of the arpeggiator post-output
-	renderNonAudioArpPostOutput(output);
+	renderNonAudioArpPostOutput(numSamples);
 }
 
 void Kit::setupAndRenderArpPreOutput(ModelStackWithTimelineCounter* modelStackWithTimelineCounter,
-                                     ParamManager* paramManager, std::span<StereoSample> output) {
+                                     ParamManager* paramManager, int32_t numSamples) {
 	ArpeggiatorSettings* arpSettings = getArpSettings();
 
 	UnpatchedParamSet* unpatchedParams = paramManager->getUnpatchedParamSet();
@@ -716,7 +714,7 @@ void Kit::setupAndRenderArpPreOutput(ModelStackWithTimelineCounter* modelStackWi
 		                              cableToExpParamShortcut(unpatchedParams->getValue(params::UNPATCHED_ARP_RATE))));
 
 		ArpReturnInstruction kitInstruction;
-		arpeggiator.render(arpSettings, &kitInstruction, output.size(), gateThreshold, phaseIncrement);
+		arpeggiator.render(arpSettings, &kitInstruction, numSamples, gateThreshold, phaseIncrement);
 
 		if (kitInstruction.glideNoteCodeOffPostArp[0] != ARP_NOTE_NONE) {
 			// Glide note off
@@ -775,19 +773,7 @@ void Kit::setupAndRenderArpPreOutput(ModelStackWithTimelineCounter* modelStackWi
 	}
 }
 
-ArpeggiatorSettings* Kit::getArpSettings(InstrumentClip* clip) {
-	if (clip != nullptr) {
-		return &clip->arpSettings;
-	}
-	else if (activeClip != nullptr) {
-		return &((InstrumentClip*)activeClip)->arpSettings;
-	}
-	else {
-		return nullptr;
-	}
-}
-
-void Kit::renderNonAudioArpPostOutput(std::span<StereoSample> output) {
+void Kit::renderNonAudioArpPostOutput(int32_t numSamples) {
 	for (int32_t i = 0; i < ((InstrumentClip*)activeClip)->noteRows.getNumElements(); i++) {
 		NoteRow* thisNoteRow = ((InstrumentClip*)activeClip)->noteRows.getElement(i);
 		// For Midi and Gate rows, we need to call the render method of the arpeggiator
@@ -807,7 +793,7 @@ void Kit::renderNonAudioArpPostOutput(std::span<StereoSample> output) {
 			                              cableToExpParamShortcut(nonAudioDrum->arpSettings.rate)));
 
 			ArpReturnInstruction instruction;
-			nonAudioDrum->arpeggiator.render(&nonAudioDrum->arpSettings, &instruction, output.size(), gateThreshold,
+			nonAudioDrum->arpeggiator.render(&nonAudioDrum->arpSettings, &instruction, numSamples, gateThreshold,
 			                                 phaseIncrement);
 			for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
 				if (instruction.glideNoteCodeOffPostArp[n] == ARP_NOTE_NONE) {
@@ -834,6 +820,18 @@ void Kit::renderNonAudioArpPostOutput(std::span<StereoSample> output) {
 	}
 }
 
+ArpeggiatorSettings* Kit::getArpSettings(InstrumentClip* clip) {
+	if (clip) {
+		return &clip->arpSettings;
+	}
+	else if (activeClip) {
+		return &((InstrumentClip*)activeClip)->arpSettings;
+	}
+	else {
+		return nullptr;
+	}
+}
+
 void Kit::beenEdited(bool shouldMoveToEmptySlot) {
 	if (activeClip) {
 		defaultArpSettings.cloneFrom(&((InstrumentClip*)activeClip)->arpSettings);
@@ -842,17 +840,17 @@ void Kit::beenEdited(bool shouldMoveToEmptySlot) {
 }
 
 // offer the CC to kit gold knobs without also offering to all drums
-void Kit::offerReceivedCCToModControllable(MIDICable& cable, uint8_t channel, uint8_t ccNumber, uint8_t value,
+void Kit::offerReceivedCCToModControllable(MIDIDevice* fromDevice, uint8_t channel, uint8_t ccNumber, uint8_t value,
                                            ModelStackWithTimelineCounter* modelStack) {
 	// NOTE: this call may change modelStack->timelineCounter etc!
-	ModControllableAudio::offerReceivedCCToLearnedParamsForClip(cable, channel, ccNumber, value, modelStack);
+	ModControllableAudio::offerReceivedCCToLearnedParamsForClip(fromDevice, channel, ccNumber, value, modelStack);
 }
-void Kit::offerReceivedCCToLearnedParams(MIDICable& cable, uint8_t channel, uint8_t ccNumber, uint8_t value,
+void Kit::offerReceivedCCToLearnedParams(MIDIDevice* fromDevice, uint8_t channel, uint8_t ccNumber, uint8_t value,
                                          ModelStackWithTimelineCounter* modelStack) {
 
 	// Do it for this whole Kit
 	// NOTE: this call may change modelStack->timelineCounter etc!
-	offerReceivedCCToModControllable(cable, channel, ccNumber, value, modelStack);
+	offerReceivedCCToModControllable(fromDevice, channel, ccNumber, value, modelStack);
 
 	// Now do it for each NoteRow / Drum
 	// This is always actually true currently for calls to this function, but let's make this safe and future proof.
@@ -864,7 +862,7 @@ void Kit::offerReceivedCCToLearnedParams(MIDICable& cable, uint8_t channel, uint
 			Drum* thisDrum = thisNoteRow->drum;
 			if (thisDrum && thisDrum->type == DrumType::SOUND) {
 				((SoundDrum*)thisDrum)
-				    ->offerReceivedCCToLearnedParamsForClip(cable, channel, ccNumber, value, modelStack, i);
+				    ->offerReceivedCCToLearnedParamsForClip(fromDevice, channel, ccNumber, value, modelStack, i);
 			}
 		}
 	}
@@ -872,14 +870,14 @@ void Kit::offerReceivedCCToLearnedParams(MIDICable& cable, uint8_t channel, uint
 
 // not updated for midi follow, this seems dumb and is just left for backwards compatibility
 /// Pitch bend is available in the mod matrix as X and shouldn't be learned to params anymore (post 4.0)
-bool Kit::offerReceivedPitchBendToLearnedParams(MIDICable& cable, uint8_t channel, uint8_t data1, uint8_t data2,
+bool Kit::offerReceivedPitchBendToLearnedParams(MIDIDevice* fromDevice, uint8_t channel, uint8_t data1, uint8_t data2,
                                                 ModelStackWithTimelineCounter* modelStack) {
 
 	bool messageUsed;
 
 	// Do it for this whole Kit
 	messageUsed = ModControllableAudio::offerReceivedPitchBendToLearnedParams(
-	    cable, channel, data1, data2, modelStack); // NOTE: this call may change modelStack->timelineCounter etc!
+	    fromDevice, channel, data1, data2, modelStack); // NOTE: this call may change modelStack->timelineCounter etc!
 
 	if (modelStack->timelineCounterIsSet()) { // This is always actually true currently for calls to this function, but
 		                                      // let's make this safe and future proof.
@@ -890,7 +888,7 @@ bool Kit::offerReceivedPitchBendToLearnedParams(MIDICable& cable, uint8_t channe
 			Drum* thisDrum = thisNoteRow->drum;
 			if (thisDrum && thisDrum->type == DrumType::SOUND) {
 				if (((SoundDrum*)thisDrum)
-				        ->offerReceivedPitchBendToLearnedParams(cable, channel, data1, data2, modelStack)) {
+				        ->offerReceivedPitchBendToLearnedParams(fromDevice, channel, data1, data2, modelStack)) {
 					messageUsed = true;
 				}
 			}
@@ -902,7 +900,7 @@ bool Kit::offerReceivedPitchBendToLearnedParams(MIDICable& cable, uint8_t channe
 
 void Kit::choke() {
 	for (Drum* thisDrum = firstDrum; thisDrum; thisDrum = thisDrum->next) {
-		thisDrum->choke(nullptr);
+		thisDrum->choke(NULL);
 	}
 }
 
@@ -940,7 +938,7 @@ Error Kit::makeDrumNameUnique(String* name, int32_t startAtNumber) {
 
 void Kit::setupWithoutActiveClip(ModelStack* modelStack) {
 
-	ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(nullptr);
+	ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(NULL);
 
 	setupPatching(modelStackWithTimelineCounter);
 
@@ -956,12 +954,12 @@ void Kit::setupWithoutActiveClip(ModelStack* modelStack) {
 			SoundDrum* soundDrum = (SoundDrum*)thisDrum;
 
 			ParamManager* paramManager = modelStackWithTimelineCounter->song->getBackedUpParamManagerPreferablyWithClip(
-			    (ModControllableAudio*)soundDrum, nullptr);
+			    (ModControllableAudio*)soundDrum, NULL);
 			if (!paramManager) {
 				FREEZE_WITH_ERROR("E174");
 			}
 
-			soundDrum->patcher.performInitialPatching(*soundDrum, *(ParamManagerForTimeline*)paramManager);
+			soundDrum->patcher.performInitialPatching(soundDrum, (ParamManagerForTimeline*)paramManager);
 		}
 	}
 
@@ -1012,8 +1010,8 @@ void Kit::setupPatching(ModelStackWithTimelineCounter* modelStack) {
 
 				SoundDrum* soundDrum = (SoundDrum*)thisDrum;
 
-				ParamManager* paramManager = modelStack->song->getBackedUpParamManagerPreferablyWithClip(
-				    (ModControllableAudio*)soundDrum, nullptr);
+				ParamManager* paramManager =
+				    modelStack->song->getBackedUpParamManagerPreferablyWithClip((ModControllableAudio*)soundDrum, NULL);
 				if (!paramManager) {
 					FREEZE_WITH_ERROR("E172");
 				}
@@ -1061,7 +1059,7 @@ bool Kit::setActiveClip(ModelStackWithTimelineCounter* modelStack, PgmChangeSend
 
 						SoundDrum* soundDrum = (SoundDrum*)thisNoteRow->drum;
 
-						soundDrum->patcher.performInitialPatching(*soundDrum, thisNoteRow->paramManager);
+						soundDrum->patcher.performInitialPatching(soundDrum, &thisNoteRow->paramManager);
 					}
 				}
 			}
@@ -1242,7 +1240,18 @@ int32_t Kit::doTickForwardForArp(ModelStack* modelStack, int32_t currentPos) {
 					}
 					soundDrum->noteOffPostArpeggiator(modelStackWithSoundFlags, instruction.noteCodeOffPostArp[n]);
 				}
-				soundDrum->process_postarp_notes(modelStackWithSoundFlags, &drum->arpSettings, instruction);
+				for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
+					if (instruction.arpNoteOn == nullptr
+					    || instruction.arpNoteOn->noteCodeOnPostArp[n] == ARP_NOTE_NONE) {
+						break;
+					}
+					soundDrum->invertReversed = instruction.invertReversed;
+					soundDrum->noteOnPostArpeggiator(
+					    modelStackWithSoundFlags,
+					    instruction.arpNoteOn->inputCharacteristics[util::to_underlying(MIDICharacteristic::NOTE)],
+					    instruction.arpNoteOn->noteCodeOnPostArp[n], instruction.arpNoteOn->velocity,
+					    instruction.arpNoteOn->mpeValues, instruction.sampleSyncLengthOn, 0, 0);
+				}
 			}
 			else if (thisNoteRow->drum->type == DrumType::MIDI || thisNoteRow->drum->type == DrumType::GATE) {
 				NonAudioDrum* nonAudioDrum = (NonAudioDrum*)thisNoteRow->drum;
@@ -1364,7 +1373,7 @@ GateDrum* Kit::getGateDrumForChannel(int32_t gateChannel) {
 			}
 		}
 	}
-	return nullptr;
+	return NULL;
 }
 
 void Kit::resetDrumTempValues() {
@@ -1395,9 +1404,9 @@ void Kit::getThingWithMostReverb(Sound** soundWithMostReverb, ParamManager** par
 	}
 }
 
-void Kit::receivedNoteForDrum(ModelStackWithTimelineCounter* modelStack, MIDICable& cable, bool on, int32_t channel,
-                              int32_t note, int32_t velocity, bool shouldRecordNotes, bool* doingMidiThru,
-                              Drum* thisDrum) {
+void Kit::receivedNoteForDrum(ModelStackWithTimelineCounter* modelStack, MIDIDevice* fromDevice, bool on,
+                              int32_t channel, int32_t note, int32_t velocity, bool shouldRecordNotes,
+                              bool* doingMidiThru, Drum* thisDrum) {
 	InstrumentClip* instrumentClip = (InstrumentClip*)modelStack->getTimelineCounterAllowNull(); // Yup it might be NULL
 
 	// do we need to update the selectedDrum?
@@ -1456,7 +1465,7 @@ goingToRecordNoteOnEarly:
 
 	ModelStackWithNoteRow* modelStackWithNoteRow;
 
-	NoteRow* thisNoteRow = nullptr; // Will only be set to true if there's a Clip / activeClip
+	NoteRow* thisNoteRow = NULL; // Will only be set to true if there's a Clip / activeClip
 
 	if (instrumentClip) {
 		modelStackWithNoteRow = instrumentClip->getNoteRowForDrum(modelStack, thisDrum);
@@ -1466,7 +1475,7 @@ goingToRecordNoteOnEarly:
 		}
 	}
 	else {
-		modelStackWithNoteRow = modelStack->addNoteRow(0, nullptr);
+		modelStackWithNoteRow = modelStack->addNoteRow(0, NULL);
 	}
 
 	if (recordingNoteOnEarly) {
@@ -1480,10 +1489,10 @@ goingToRecordNoteOnEarly:
 		// If input is MPE, we need to give the Drum the most recent MPE expression values received on the channel on
 		// the Device. It doesn't keep track of these when a note isn't on, and even if it did this new note might be on
 		// a different channel (just same notecode).
-		if (cable.ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isChannelPartOfAnMPEZone(channel)) {
+		if (fromDevice->ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isChannelPartOfAnMPEZone(channel)) {
 			for (int32_t i = 0; i < kNumExpressionDimensions; i++) {
 				thisDrum->lastExpressionInputsReceived[BEND_RANGE_FINGER_LEVEL][i] =
-				    cable.inputChannels[channel].defaultInputMPEValues[i] >> 8;
+				    fromDevice->defaultInputMPEValuesPerMIDIChannel[channel][i] >> 8;
 			}
 		}
 
@@ -1502,13 +1511,13 @@ goingToRecordNoteOnEarly:
 		// this note-on.
 		instrumentClipView.reportMPEInitialValuesForNoteEditing(modelStackWithNoteRow, mpeValues);
 
-		if (!thisNoteRow || !thisNoteRow->sequenced) {
+		if (!thisNoteRow || !thisNoteRow->soundingStatus) {
 
 			if (thisNoteRow && shouldRecordNoteOn) {
 
-				int16_t const* mpeValuesOrNull = nullptr;
+				int16_t const* mpeValuesOrNull = NULL;
 
-				if (cable.ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isChannelPartOfAnMPEZone(channel)) {
+				if (fromDevice->ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isChannelPartOfAnMPEZone(channel)) {
 					mpeValuesOrNull = mpeValues;
 				}
 
@@ -1566,14 +1575,14 @@ void Kit::possiblySetSelectedDrumAndRefreshUI(Drum* thisDrum) {
 	}
 }
 
-void Kit::offerReceivedNote(ModelStackWithTimelineCounter* modelStack, MIDICable& cable, bool on, int32_t channel,
+void Kit::offerReceivedNote(ModelStackWithTimelineCounter* modelStack, MIDIDevice* fromDevice, bool on, int32_t channel,
                             int32_t note, int32_t velocity, bool shouldRecordNotes, bool* doingMidiThru) {
 	InstrumentClip* instrumentClip = (InstrumentClip*)modelStack->getTimelineCounterAllowNull(); // Yup it might be NULL
-	MIDIMatchType match = midiInput.checkMatch(&cable, channel);
+	MIDIMatchType match = midiInput.checkMatch(fromDevice, channel);
 	if (match != MIDIMatchType::NO_MATCH) {
 		auto rootNote = midiInput.noteOrCC == 255 ? 0 : midiInput.noteOrCC;
-		receivedNoteForKit(modelStack, cable, on, channel, note - rootNote, velocity, shouldRecordNotes, doingMidiThru,
-		                   instrumentClip);
+		receivedNoteForKit(modelStack, fromDevice, on, channel, note - rootNote, velocity, shouldRecordNotes,
+		                   doingMidiThru, instrumentClip);
 		return;
 	}
 
@@ -1582,14 +1591,14 @@ void Kit::offerReceivedNote(ModelStackWithTimelineCounter* modelStack, MIDICable
 		// If this is the "input" command, to sound / audition the Drum...
 		// Returns true if midi channel and note match the learned midi note
 		// We don't need the MPE match because all types of matches should sound the drum
-		if (thisDrum->midiInput.equalsNoteOrCCAllowMPE(&cable, channel, note)) {
-			receivedNoteForDrum(modelStack, cable, on, channel, note, velocity, shouldRecordNotes, doingMidiThru,
+		if (thisDrum->midiInput.equalsNoteOrCCAllowMPE(fromDevice, channel, note)) {
+			receivedNoteForDrum(modelStack, fromDevice, on, channel, note, velocity, shouldRecordNotes, doingMidiThru,
 			                    thisDrum);
 		}
 		// Or if this is the Drum's mute command...
 		// changed to else if dec 2023 because the same note should never be both mute and sound, this will save
 		// potential confusion if someone accidentally learns a note to mute as well as audition
-		else if (instrumentClip && on && thisDrum->muteMIDICommand.equalsNoteOrCC(&cable, channel, note)) {
+		else if (instrumentClip && on && thisDrum->muteMIDICommand.equalsNoteOrCC(fromDevice, channel, note)) {
 
 			ModelStackWithNoteRow* modelStackWithNoteRow = instrumentClip->getNoteRowForDrum(modelStack, thisDrum);
 
@@ -1598,12 +1607,9 @@ void Kit::offerReceivedNote(ModelStackWithTimelineCounter* modelStack, MIDICable
 			if (thisNoteRow) {
 				instrumentClip->toggleNoteRowMute(modelStackWithNoteRow);
 
-				if (getCurrentUI() == &automationView
-				    && automationView.getAutomationSubType() == AutomationSubType::INSTRUMENT) {
-					uiNeedsRendering(&automationView, 0, 0xFFFFFFFF);
-				}
-				else {
-					uiNeedsRendering(&instrumentClipView, 0, 0xFFFFFFFF);
+				UI* currentUI = getCurrentUI();
+				if (currentUI->getUIContextType() == UIType::INSTRUMENT_CLIP) {
+					uiNeedsRendering(currentUI, 0, 0xFFFFFFFF);
 				}
 			}
 		}
@@ -1633,18 +1639,18 @@ void Kit::receivedPitchBendForDrum(ModelStackWithTimelineCounter* modelStackWith
 	thisDrum->expressionEventPossiblyToRecord(modelStackWithTimelineCounter, value16, X_PITCH_BEND, level);
 }
 
-void Kit::offerReceivedPitchBend(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDICable& cable,
+void Kit::offerReceivedPitchBend(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDIDevice* fromDevice,
                                  uint8_t channel, uint8_t data1, uint8_t data2, bool* doingMidiThru) {
 	InstrumentClip* instrumentClip =
 	    (InstrumentClip*)modelStackWithTimelineCounter->getTimelineCounterAllowNull(); // Yup it might be NULL
-	MIDIMatchType match = midiInput.checkMatch(&cable, channel);
+	MIDIMatchType match = midiInput.checkMatch(fromDevice, channel);
 	if (match != MIDIMatchType::NO_MATCH) {
-		receivedPitchBendForKit(modelStackWithTimelineCounter, cable, match, channel, data1, data2, doingMidiThru);
+		receivedPitchBendForKit(modelStackWithTimelineCounter, fromDevice, match, channel, data1, data2, doingMidiThru);
 		return;
 	}
 
 	for (Drum* thisDrum = firstDrum; thisDrum; thisDrum = thisDrum->next) {
-		MIDIMatchType match = thisDrum->midiInput.checkMatch(&cable, channel);
+		MIDIMatchType match = thisDrum->midiInput.checkMatch(fromDevice, channel);
 		receivedPitchBendForDrum(modelStackWithTimelineCounter, thisDrum, data1, data2, match, channel, doingMidiThru);
 	}
 }
@@ -1675,25 +1681,25 @@ void Kit::receivedMPEYForDrum(ModelStackWithTimelineCounter* modelStackWithTimel
 	int16_t value16 = (value - 64) << 9;
 	thisDrum->expressionEventPossiblyToRecord(modelStackWithTimelineCounter, value16, Y_SLIDE_TIMBRE, level);
 }
-void Kit::offerReceivedCC(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDICable& cable,
+void Kit::offerReceivedCC(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDIDevice* fromDevice,
                           uint8_t channel, uint8_t ccNumber, uint8_t value, bool* doingMidiThru) {
 	InstrumentClip* instrumentClip =
 	    (InstrumentClip*)modelStackWithTimelineCounter->getTimelineCounterAllowNull(); // Yup it might be NULL
-	MIDIMatchType match = midiInput.checkMatch(&cable, channel);
+	MIDIMatchType match = midiInput.checkMatch(fromDevice, channel);
 	if (match != MIDIMatchType::NO_MATCH) {
-		receivedCCForKit(modelStackWithTimelineCounter, cable, match, channel, ccNumber, value, doingMidiThru,
+		receivedCCForKit(modelStackWithTimelineCounter, fromDevice, match, channel, ccNumber, value, doingMidiThru,
 		                 instrumentClip);
 		return;
 	}
 	if (ccNumber != 74) {
 		return;
 	}
-	if (!cable.ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isChannelPartOfAnMPEZone(channel)) {
+	if (!fromDevice->ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isChannelPartOfAnMPEZone(channel)) {
 		return;
 	}
 
 	for (Drum* thisDrum = firstDrum; thisDrum; thisDrum = thisDrum->next) {
-		MIDIMatchType match = thisDrum->midiInput.checkMatch(&cable, channel);
+		MIDIMatchType match = thisDrum->midiInput.checkMatch(fromDevice, channel);
 		if (match == MIDIMatchType::MPE_MASTER || match == MIDIMatchType::MPE_MEMBER) {
 			// this will make sure that the channel matches the drums last received one
 			receivedMPEYForDrum(modelStackWithTimelineCounter, thisDrum, match, channel, value);
@@ -1720,7 +1726,7 @@ Drum* Kit::getDrumFromNoteCode(InstrumentClip* clip, int32_t noteCode) {
 }
 
 /// for pitch bend received on a channel learnt to a whole clip
-void Kit::receivedPitchBendForKit(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDICable& cable,
+void Kit::receivedPitchBendForKit(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDIDevice* fromDevice,
                                   MIDIMatchType match, uint8_t channel, uint8_t data1, uint8_t data2,
                                   bool* doingMidiThru) {
 
@@ -1730,20 +1736,20 @@ void Kit::receivedPitchBendForKit(ModelStackWithTimelineCounter* modelStackWithT
 }
 
 /// maps a note received on kit input channel to a drum. Note is zero indexed to first drum
-void Kit::receivedNoteForKit(ModelStackWithTimelineCounter* modelStack, MIDICable& cable, bool on, int32_t channel,
-                             int32_t note, int32_t velocity, bool shouldRecordNotes, bool* doingMidiThru,
-                             InstrumentClip* clip) {
+void Kit::receivedNoteForKit(ModelStackWithTimelineCounter* modelStack, MIDIDevice* fromDevice, bool on,
+                             int32_t channel, int32_t note, int32_t velocity, bool shouldRecordNotes,
+                             bool* doingMidiThru, InstrumentClip* clip) {
 	Kit* kit = (Kit*)clip->output;
 	Drum* thisDrum = getDrumFromNoteCode(clip, note);
 
 	if (thisDrum) {
-		kit->receivedNoteForDrum(modelStack, cable, on, channel, note, velocity, shouldRecordNotes, doingMidiThru,
+		kit->receivedNoteForDrum(modelStack, fromDevice, on, channel, note, velocity, shouldRecordNotes, doingMidiThru,
 		                         thisDrum);
 	}
 }
 
 /// for learning a whole kit to a single channel, offer cc to all drums
-void Kit::receivedCCForKit(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDICable& cable,
+void Kit::receivedCCForKit(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDIDevice* fromDevice,
                            MIDIMatchType match, uint8_t channel, uint8_t ccNumber, uint8_t value, bool* doingMidiThru,
                            Clip* clip) {
 	if (match != MIDIMatchType::MPE_MASTER && match != MIDIMatchType::MPE_MEMBER) {
@@ -1752,7 +1758,7 @@ void Kit::receivedCCForKit(ModelStackWithTimelineCounter* modelStackWithTimeline
 	if (ccNumber != 74) {
 		return;
 	}
-	if (!cable.ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isChannelPartOfAnMPEZone(channel)) {
+	if (!fromDevice->ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isChannelPartOfAnMPEZone(channel)) {
 		return;
 	}
 
@@ -1764,7 +1770,7 @@ void Kit::receivedCCForKit(ModelStackWithTimelineCounter* modelStackWithTimeline
 	}
 }
 
-void Kit::receivedAftertouchForKit(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDICable& cable,
+void Kit::receivedAftertouchForKit(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDIDevice* fromDevice,
                                    MIDIMatchType match, int32_t channel, int32_t value, int32_t noteCode,
                                    bool* doingMidiThru) {
 	// Channel pressure message...
@@ -1808,21 +1814,22 @@ void Kit::receivedAftertouchForDrum(ModelStackWithTimelineCounter* modelStackWit
 
 // noteCode -1 means channel-wide, including for MPE input (which then means it could still then just apply to one
 // note). This function could be optimized a bit better, there are lots of calls to similar functions.
-void Kit::offerReceivedAftertouch(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDICable& cable,
+void Kit::offerReceivedAftertouch(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDIDevice* fromDevice,
                                   int32_t channel, int32_t value, int32_t noteCode, bool* doingMidiThru) {
 
 	InstrumentClip* instrumentClip =
 	    (InstrumentClip*)modelStackWithTimelineCounter->getTimelineCounterAllowNull(); // Yup it might be NULL
-	MIDIMatchType match = midiInput.checkMatch(&cable, channel);
+	MIDIMatchType match = midiInput.checkMatch(fromDevice, channel);
 	if (match != MIDIMatchType::NO_MATCH) {
-		receivedAftertouchForKit(modelStackWithTimelineCounter, cable, match, channel, value, noteCode, doingMidiThru);
+		receivedAftertouchForKit(modelStackWithTimelineCounter, fromDevice, match, channel, value, noteCode,
+		                         doingMidiThru);
 		return;
 	}
 
 	for (Drum* thisDrum = firstDrum; thisDrum; thisDrum = thisDrum->next) {
 		int32_t level = BEND_RANGE_FINGER_LEVEL;
 		if (noteCode == -1) { // Channel pressure message...
-			MIDIMatchType match = thisDrum->midiInput.checkMatch(&cable, channel);
+			MIDIMatchType match = thisDrum->midiInput.checkMatch(fromDevice, channel);
 			if (match != MIDIMatchType::NO_MATCH) {
 				receivedAftertouchForDrum(modelStackWithTimelineCounter, thisDrum, match, channel, value);
 			}
@@ -1830,7 +1837,7 @@ void Kit::offerReceivedAftertouch(ModelStackWithTimelineCounter* modelStackWithT
 
 		// Or a polyphonic aftertouch message - these aren't allowed for MPE except on the "master" channel.
 		else {
-			if (thisDrum->midiInput.equalsNoteOrCCAllowMPEMasterChannels(&cable, channel, noteCode)
+			if (thisDrum->midiInput.equalsNoteOrCCAllowMPEMasterChannels(fromDevice, channel, noteCode)
 			    && channel == thisDrum->lastMIDIChannelAuditioned) {
 				receivedAftertouchForDrum(modelStackWithTimelineCounter, thisDrum, MIDIMatchType::CHANNEL, channel,
 				                          value);
@@ -1839,8 +1846,8 @@ void Kit::offerReceivedAftertouch(ModelStackWithTimelineCounter* modelStackWithT
 	}
 }
 
-void Kit::offerBendRangeUpdate(ModelStack* modelStack, MIDICable& cable, int32_t channelOrZone, int32_t whichBendRange,
-                               int32_t bendSemitones) {
+void Kit::offerBendRangeUpdate(ModelStack* modelStack, MIDIDevice* device, int32_t channelOrZone,
+                               int32_t whichBendRange, int32_t bendSemitones) {
 
 	if (whichBendRange == BEND_RANGE_MAIN) {
 		return; // This is not used in Kits for Drums. Drums use their BEND_RANGE_FINGER_LEVEL for both kinds of bend.
@@ -1849,7 +1856,7 @@ void Kit::offerBendRangeUpdate(ModelStack* modelStack, MIDICable& cable, int32_t
 	// BEND_RANGE_FINGER_LEVEL though...
 
 	for (Drum* thisDrum = firstDrum; thisDrum; thisDrum = thisDrum->next) {
-		if (thisDrum->midiInput.equalsChannelOrZone(&cable, channelOrZone)) {
+		if (thisDrum->midiInput.equalsChannelOrZone(device, channelOrZone)) {
 
 			if (activeClip) {
 				NoteRow* noteRow = ((InstrumentClip*)activeClip)->getNoteRowForDrum(thisDrum);
@@ -1882,7 +1889,7 @@ void Kit::stopAnyAuditioning(ModelStack* modelStack) {
 		if (thisDrum->auditioned) {
 			ModelStackWithNoteRow* modelStackWithNoteRow =
 			    activeClip ? ((InstrumentClip*)activeClip)->getNoteRowForDrum(modelStackWithTimelineCounter, thisDrum)
-			               : modelStackWithTimelineCounter->addNoteRow(0, nullptr);
+			               : modelStackWithTimelineCounter->addNoteRow(0, NULL);
 
 			endAuditioningForDrum(modelStackWithNoteRow, thisDrum);
 		}
@@ -1905,13 +1912,13 @@ void Kit::beginAuditioningforDrum(ModelStackWithNoteRow* modelStack, Drum* drum,
 	if (!drum) {
 		return;
 	}
-	ParamManager* paramManagerForDrum = nullptr;
+	ParamManager* paramManagerForDrum = NULL;
 
 	NoteRow* noteRow = modelStack->getNoteRowAllowNull();
 
 	// don't audition this note row if there is a drone note that is currently sounding
 	if (noteRow) {
-		if (noteRow->isDroning(modelStack->getLoopLength()) && noteRow->sequenced) {
+		if (noteRow->isDroning(modelStack->getLoopLength()) && noteRow->soundingStatus == STATUS_SEQUENCED_NOTE) {
 			return;
 		}
 
@@ -1954,11 +1961,12 @@ void Kit::endAuditioningForDrum(ModelStackWithNoteRow* modelStack, Drum* drum, i
 
 	// here we check if this note row has a drone note that is currently sounding
 	// in which case we don't want to stop it from sounding
-	if (noteRow && noteRow->isDroning(modelStack->getLoopLength()) && noteRow->sequenced) {
+	if (noteRow && noteRow->isDroning(modelStack->getLoopLength())
+	    && noteRow->soundingStatus == STATUS_SEQUENCED_NOTE) {
 		return;
 	}
 
-	ParamManager* paramManagerForDrum = nullptr;
+	ParamManager* paramManagerForDrum = NULL;
 
 	if (drum->type == DrumType::SOUND) {
 		if (noteRow) {

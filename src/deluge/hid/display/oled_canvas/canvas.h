@@ -20,6 +20,7 @@
 #include "RZA1/cpu_specific.h"
 #include "definitions.h"
 #include "deluge/util/d_string.h"
+#include <cstdint>
 #include <cstring>
 #include <functional>
 #include <optional>

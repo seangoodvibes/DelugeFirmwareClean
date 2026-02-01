@@ -64,19 +64,19 @@ void MIDIDrum::noteOff(ModelStackWithThreeMainThings* modelStack, int32_t veloci
 }
 
 void MIDIDrum::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, int32_t noteIndex) {
-	NonAudioDrum::noteOnPostArp(noteCodePostArp, arpNote, noteIndex);
 	lastVelocity = arpNote->velocity;
 	midiEngine.sendNote(this, true, noteCodePostArp, arpNote->velocity, channel, kMIDIOutputFilterNoMPE);
+	state = true;
 }
 
 void MIDIDrum::noteOffPostArp(int32_t noteCodePostArp) {
-	NonAudioDrum::noteOffPostArp(noteCodePostArp);
 	midiEngine.sendNote(this, false, noteCodePostArp, kDefaultNoteOffVelocity, channel, kMIDIOutputFilterNoMPE);
+	state = false;
 }
 
-void MIDIDrum::killAllVoices() {
-	if (hasActiveVoices()) {
-		noteOff(nullptr);
+void MIDIDrum::unassignAllVoices() {
+	if (hasAnyVoices()) {
+		noteOff(NULL);
 	}
 	arpeggiator.reset();
 }
@@ -146,10 +146,7 @@ int8_t MIDIDrum::modEncoderAction(ModelStackWithThreeMainThings* modelStack, int
 
 	NonAudioDrum::modEncoderAction(modelStack, offset, whichModEncoder);
 
-	if ((getCurrentUI() == &instrumentClipView
-	     || (getCurrentUI() == &automationView
-	         && automationView.getAutomationSubType() == AutomationSubType::INSTRUMENT))
-	    && currentUIMode == UI_MODE_AUDITIONING) {
+	if ((getCurrentUI()->getUIContextType() == UIType::INSTRUMENT_CLIP) && (currentUIMode == UI_MODE_AUDITIONING)) {
 		if (whichModEncoder == 1) {
 			modChange(modelStack, offset, &noteEncoderCurrentOffset, &note, 128);
 		}
@@ -158,10 +155,10 @@ int8_t MIDIDrum::modEncoderAction(ModelStackWithThreeMainThings* modelStack, int
 	return -64;
 }
 
-void MIDIDrum::expressionEvent(int32_t newValue, int32_t expressionDimension) {
+void MIDIDrum::expressionEvent(int32_t newValue, int32_t whichExpressionDimension) {
 
 	// Aftertouch only
-	if (expressionDimension == 2) {
+	if (whichExpressionDimension == 2) {
 		int32_t value7 = newValue >> 24;
 		// Note: use the note code currently on post-arp, because this drum supports "Chord Simulator" and "Octaves" and
 		// the note code could be different
@@ -170,10 +167,10 @@ void MIDIDrum::expressionEvent(int32_t newValue, int32_t expressionDimension) {
 	}
 }
 
-void MIDIDrum::polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t expressionDimension,
+void MIDIDrum::polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t whichExpressionDimension,
                                                         int32_t channelOrNoteNumber,
                                                         MIDICharacteristic whichCharacteristic) {
 	// Because this is a Drum, we disregard the noteCode (which is what channelOrNoteNumber always is in our case - but
 	// yeah, that's all irrelevant.
-	expressionEvent(newValue, expressionDimension);
+	expressionEvent(newValue, whichExpressionDimension);
 }

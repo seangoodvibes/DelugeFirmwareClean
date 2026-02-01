@@ -17,6 +17,7 @@
 #pragma once
 #include "gui/menu_item/audio_interpolation.h"
 #include "gui/menu_item/formatted_title.h"
+#include "gui/menu_item/sample/utils.h"
 #include "model/sample/sample_controls.h"
 #include "processing/sound/sound.h"
 #include "utils.h"

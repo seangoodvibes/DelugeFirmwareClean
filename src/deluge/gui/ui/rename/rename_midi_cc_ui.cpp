@@ -25,7 +25,6 @@
 #include "model/instrument/midi_instrument.h"
 #include "model/output.h"
 #include "model/song/song.h"
-#include <string_view>
 
 RenameMidiCCUI renameMidiCCUI{"CC Name"};
 

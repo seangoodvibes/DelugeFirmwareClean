@@ -3,6 +3,7 @@ import binascii
 import argparse
 import util
 import itertools
+import rtmidi
 import os
 
 advisory = """
@@ -161,7 +162,7 @@ def try_read_hex_key():
     try:
         with open(name, "r") as f:
             return f.read().strip()
-    except FileNotFoundError:
+    except:
         hex_key = input(
             "Enter hex key from COMMUNITY FEATURES > ALLOW INSECURE DEVELOP SYSEX MESSAGES: "
         )
@@ -189,13 +190,6 @@ def find_binary(build):
 
 
 def main():
-    try:
-        import rtmidi
-    except ImportError:
-        util.install_rtmidi()
-    finally:
-        import rtmidi
-
     hex_key = None
     binary = None
     delay = None

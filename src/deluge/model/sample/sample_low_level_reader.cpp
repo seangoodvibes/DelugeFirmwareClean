@@ -15,24 +15,38 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "model/sample/sample_low_level_reader.h"
-#include "definitions_cxx.hpp"
 #include "dsp/interpolate/interpolate.h"
-#include "dsp/stereo_sample.h"
+#pragma GCC push_options
+#pragma GCC target("fpu=neon")
+
 #include "dsp/timestretch/time_stretcher.h"
 #include "hid/display/display.h"
 #include "io/debug/log.h"
 #include "model/sample/sample.h"
+#include "model/sample/sample_low_level_reader.h"
 #include "model/voice/voice.h"
 #include "model/voice/voice_sample_playback_guide.h"
 #include "storage/audio/audio_file_manager.h"
 #include "storage/cluster/cluster.h"
 
+#include "arm_neon.h"
+
+SampleLowLevelReader::SampleLowLevelReader() {
+	for (int32_t l = 0; l < kNumClustersLoadedAhead; l++) {
+		clusters[l] = NULL;
+	}
+}
+
+SampleLowLevelReader::~SampleLowLevelReader() {
+	// unassignAllReasons(true); // We would want to call this, but we call it manually instead, cos these often aren't
+	// actually destructed
+}
+
 void SampleLowLevelReader::unassignAllReasons(bool wontBeUsedAgain) {
 	for (int32_t l = 0; l < kNumClustersLoadedAhead; l++) {
-		if (clusters[l] != nullptr) {
-			audioFileManager.removeReasonFromCluster(*clusters[l], "E027", wontBeUsedAgain);
-			clusters[l] = nullptr;
+		if (clusters[l]) {
+			audioFileManager.removeReasonFromCluster(clusters[l], "E027", wontBeUsedAgain);
+			clusters[l] = NULL;
 		}
 	}
 }
@@ -41,7 +55,7 @@ void SampleLowLevelReader::unassignAllReasons(bool wontBeUsedAgain) {
 // May return negative number - I think particularly if we're going in reversed and just cancelled reading from cache
 int32_t SampleLowLevelReader::getPlayByteLowLevel(Sample* sample, SamplePlaybackGuide* guide,
                                                   bool compensateForInterpolationBuffer) {
-	if (clusters[0] != nullptr) {
+	if (clusters[0]) {
 		uint32_t withinCluster = (uint32_t)currentPlayPos - (uint32_t)&clusters[0]->data + 4
 		                         - sample->byteDepth; // Remove deliberate misalignment
 
@@ -51,17 +65,20 @@ int32_t SampleLowLevelReader::getPlayByteLowLevel(Sample* sample, SamplePlayback
 			// the new hop, in time stretching
 			withinCluster += extraSamples * sample->numChannels * sample->byteDepth * guide->playDirection;
 		}
-		return (clusters[0]->clusterIndex << Cluster::size_magnitude) + withinCluster;
+		return (clusters[0]->clusterIndex << audioFileManager.clusterSizeMagnitude) + withinCluster;
 	}
-	// Hopefully this won't go negative, cos we're returning as unsigned...
-	return (int32_t)guide->endPlaybackAtByte + (int32_t)(uint32_t)currentPlayPos * guide->playDirection;
+	else {
+		return (int32_t)guide->endPlaybackAtByte
+		       + (int32_t)(uint32_t)currentPlayPos
+		             * guide->playDirection; // Hopefully this won't go negative, cos we're returning as unsigned...
+	}
 }
 
 void SampleLowLevelReader::setupForPlayPosMovedIntoNewCluster(SamplePlaybackGuide* guide, Sample* sample,
                                                               int32_t bytePosWithinNewCluster, int32_t byteDepth) {
 
 #if ALPHA_OR_BETA_VERSION
-	if (clusters[0] == nullptr) {
+	if (!clusters[0]) {
 		FREEZE_WITH_ERROR("i022");
 	}
 #endif
@@ -91,7 +108,7 @@ bool SampleLowLevelReader::reassessReassessmentLocation(SamplePlaybackGuide* gui
                                                         int32_t priorityRating) {
 	// D_PRINTLN("reassessing");
 
-	if (clusters[0] == nullptr) {
+	if (!clusters[0]) {
 		return true; // Is this for if we've gone past the end of the audio data, while re-pitching / interpolating?
 	}
 
@@ -111,7 +128,7 @@ bool SampleLowLevelReader::reassessReassessmentLocation(SamplePlaybackGuide* gui
 		}
 
 		int32_t bytePosWithinCluster = (uint32_t)currentPlayPos - (uint32_t)clusters[0]->data;
-		bytePosWithinCluster += (clusterIndex - finalClusterIndex) * Cluster::size;
+		bytePosWithinCluster += (clusterIndex - finalClusterIndex) * audioFileManager.clusterSize;
 
 		currentPlayPos = finalCluster->data + bytePosWithinCluster;
 		clusterIndex = finalClusterIndex;
@@ -135,7 +152,7 @@ bool SampleLowLevelReader::reassessReassessmentLocation(SamplePlaybackGuide* gui
 void SampleLowLevelReader::setupReassessmentLocation(SamplePlaybackGuide* guide, Sample* sample) {
 
 #if ALPHA_OR_BETA_VERSION
-	if (clusters[0] == nullptr) {
+	if (!clusters[0]) {
 		FREEZE_WITH_ERROR("i021");
 	}
 #endif
@@ -149,16 +166,16 @@ void SampleLowLevelReader::setupReassessmentLocation(SamplePlaybackGuide* guide,
 
 	// Is this the final Cluster?
 	if (currentClusterIndex == finalClusterIndex) {
-		int32_t bytePosWithinClusterToStopAt = endPlaybackAtByte & (Cluster::size - 1);
+		int32_t bytePosWithinClusterToStopAt = endPlaybackAtByte & (audioFileManager.clusterSize - 1);
 		if (guide->playDirection == 1) {
 			if (bytePosWithinClusterToStopAt == 0) {
-				bytePosWithinClusterToStopAt = Cluster::size;
+				bytePosWithinClusterToStopAt = audioFileManager.clusterSize;
 			}
 		}
 
 		else {
-			if (bytePosWithinClusterToStopAt > Cluster::size - bytesPerSample) {
-				bytePosWithinClusterToStopAt -= Cluster::size;
+			if (bytePosWithinClusterToStopAt > audioFileManager.clusterSize - bytesPerSample) {
+				bytePosWithinClusterToStopAt -= audioFileManager.clusterSize;
 			}
 		}
 
@@ -174,15 +191,16 @@ void SampleLowLevelReader::setupReassessmentLocation(SamplePlaybackGuide* guide,
 		if (guide->playDirection == 1) {
 
 			uint32_t bytesBeforeCurrentClusterEnd =
-			    (currentClusterIndex + 1) * Cluster::size - sample->audioDataStartPosBytes;
+			    (currentClusterIndex + 1) * audioFileManager.clusterSize - sample->audioDataStartPosBytes;
 			int32_t excess = bytesBeforeCurrentClusterEnd % (uint8_t)bytesPerSample;
 			if (excess == 0) {
 				excess = bytesPerSample;
 			}
-			uint32_t endPosWithinCurrentCluster = Cluster::size + bytesPerSample - excess;
+			uint32_t endPosWithinCurrentCluster = audioFileManager.clusterSize + bytesPerSample - excess;
 
 #if ALPHA_OR_BETA_VERSION
-			if ((endPosWithinCurrentCluster + currentClusterIndex * Cluster::size - sample->audioDataStartPosBytes)
+			if ((endPosWithinCurrentCluster + currentClusterIndex * audioFileManager.clusterSize
+			     - sample->audioDataStartPosBytes)
 			    % bytesPerSample) {
 				FREEZE_WITH_ERROR("E163");
 			}
@@ -194,7 +212,7 @@ void SampleLowLevelReader::setupReassessmentLocation(SamplePlaybackGuide* guide,
 		else {
 
 			uint32_t bytesBeforeCurrentClusterEnd =
-			    currentClusterIndex * Cluster::size
+			    currentClusterIndex * audioFileManager.clusterSize
 			    - sample->audioDataStartPosBytes; // Well, it's really the "start" - the left-most edge
 			int32_t excess = bytesBeforeCurrentClusterEnd % (uint8_t)bytesPerSample;
 			if (excess == 0) {
@@ -211,7 +229,8 @@ void SampleLowLevelReader::setupReassessmentLocation(SamplePlaybackGuide* guide,
 	if (guide->playDirection == 1) {
 		int32_t firstClusterWithData = sample->getFirstClusterIndexWithAudioData();
 		if (currentClusterIndex == firstClusterWithData) {
-			clusterStartLocation = &clusters[0]->data[sample->audioDataStartPosBytes & (Cluster::size - 1)];
+			clusterStartLocation =
+			    &clusters[0]->data[sample->audioDataStartPosBytes & (audioFileManager.clusterSize - 1)];
 		}
 		else {
 			clusterStartLocation = clusters[0]->data;
@@ -221,16 +240,16 @@ void SampleLowLevelReader::setupReassessmentLocation(SamplePlaybackGuide* guide,
 	// Playing backwards
 	else {
 		int32_t audioDataStopPos = sample->audioDataStartPosBytes + sample->audioDataLengthBytes;
-
-		// There may actually be 1 less Cluster than this if the audio data ends right
-		// at the Cluster end, but that won't cause problems
-		int32_t highestClusterIndex = audioDataStopPos >> Cluster::size_magnitude;
-
+		int32_t highestClusterIndex =
+		    audioDataStopPos
+		    >> audioFileManager
+		           .clusterSizeMagnitude; // There may actually be 1 less Cluster than this if the audio data ends right
+		                                  // at the Cluster end, but that won't cause problems
 		if (currentClusterIndex == highestClusterIndex) {
-			clusterStartLocation = &clusters[0]->data[(audioDataStopPos - 1) & (Cluster::size - 1)];
+			clusterStartLocation = &clusters[0]->data[(audioDataStopPos - 1) & (audioFileManager.clusterSize - 1)];
 		}
 		else {
-			clusterStartLocation = &clusters[0]->data[Cluster::size - 1];
+			clusterStartLocation = &clusters[0]->data[audioFileManager.clusterSize - 1];
 		}
 	}
 
@@ -273,7 +292,7 @@ bool SampleLowLevelReader::setupClustersForPlayFromByte(SamplePlaybackGuide* gui
 		return false;
 	}
 
-	int32_t clusterIndex = startPlaybackAtByte >> Cluster::size_magnitude;
+	int32_t clusterIndex = startPlaybackAtByte >> audioFileManager.clusterSizeMagnitude;
 
 	bool success = assignClusters(guide, sample, clusterIndex, priorityRating);
 	if (!success) {
@@ -282,7 +301,7 @@ bool SampleLowLevelReader::setupClustersForPlayFromByte(SamplePlaybackGuide* gui
 		return false;
 	}
 
-	int32_t bytePosWithinNewCluster = startPlaybackAtByte - clusterIndex * Cluster::size;
+	int32_t bytePosWithinNewCluster = startPlaybackAtByte - clusterIndex * audioFileManager.clusterSize;
 
 	setupForPlayPosMovedIntoNewCluster(guide, sample, bytePosWithinNewCluster, sample->byteDepth);
 
@@ -335,7 +354,7 @@ bool SampleLowLevelReader::moveOnToNextCluster(SamplePlaybackGuide* guide, Sampl
 	int32_t oldClusterIndex = clusters[0]->clusterIndex;
 
 	int32_t bytePosWithinOldCluster = (uint32_t)currentPlayPos - (uint32_t)&clusters[0]->data;
-	audioFileManager.removeReasonFromCluster(*clusters[0], "E035");
+	audioFileManager.removeReasonFromCluster(clusters[0], "E035");
 
 	for (int32_t l = 0; l < kNumClustersLoadedAhead - 1; l++) {
 		clusters[l] = clusters[l + 1];
@@ -346,7 +365,7 @@ bool SampleLowLevelReader::moveOnToNextCluster(SamplePlaybackGuide* guide, Sampl
 	// First things first - if there is no next Cluster or it's not loaded...
 	if (!clusters[0]) {
 		D_PRINTLN("reached end of waveform. last Cluster was:  %d", oldClusterIndex);
-		currentPlayPos = nullptr;
+		currentPlayPos = 0;
 		return false;
 	}
 
@@ -385,7 +404,8 @@ bool SampleLowLevelReader::moveOnToNextCluster(SamplePlaybackGuide* guide, Sampl
 		}
 	}
 
-	setupForPlayPosMovedIntoNewCluster(guide, sample, bytePosWithinOldCluster - Cluster::size * guide->playDirection,
+	setupForPlayPosMovedIntoNewCluster(guide, sample,
+	                                   bytePosWithinOldCluster - audioFileManager.clusterSize * guide->playDirection,
 	                                   sample->byteDepth);
 
 	return true;
@@ -427,7 +447,7 @@ bool SampleLowLevelReader::changeClusterIfNecessary(SamplePlaybackGuide* guide, 
 				}
 			}
 			else {
-				currentPlayPos = nullptr;
+				currentPlayPos = 0;
 				return false;
 			}
 		}
@@ -447,36 +467,37 @@ bool SampleLowLevelReader::changeClusterIfNecessary(SamplePlaybackGuide* guide, 
 void SampleLowLevelReader::fillInterpolationBufferRetrospectively(Sample* sample, int32_t bufferSize, int32_t startI,
                                                                   int32_t playDirection) {
 
-	if (clusters[0] == nullptr) {
-		// zero and return ASAP
-		for (int32_t i = startI; i < bufferSize; i++) {
-			interpolator_.buffer_l[i] = 0;
-			interpolator_.buffer_r[i] = 0;
-		}
-		return;
-	}
-
-	// otherwise...
 	// Fill up the furthest-back end of the interpolation buffer
 	char* thisPlayPos = currentPlayPos;
 	for (int32_t i = startI; i < bufferSize; i++) {
-		// At each iteration through this loop, we need to jump one sample backwards in time.
-		thisPlayPos = thisPlayPos - playDirection * sample->numChannels * sample->byteDepth;
-		int32_t bytesPastClusterStart = ((int32_t)thisPlayPos - (int32_t)clusterStartLocation) * playDirection;
 
-		// If there was valid audio data there...
-		if (bytesPastClusterStart >= 0) {
-			interpolator_.buffer_l[i] = *(int16_t*)(thisPlayPos + 2);
-
+		if (!clusters[0]) {
+justWriteZeros:
+			interpolationBuffer[0][0][i] = 0;
 			if (sample->numChannels == 2) {
-				interpolator_.buffer_r[i] = *(int16_t*)(thisPlayPos + 2 + sample->byteDepth);
+				interpolationBuffer[1][0][i] = 0;
 			}
 		}
 
-		// Or if not, just write zeros
 		else {
-			interpolator_.buffer_l[i] = 0;
-			interpolator_.buffer_r[i] = 0;
+
+			// At each iteration through this loop, we need to jump one sample backwards in time.
+			thisPlayPos = thisPlayPos - playDirection * sample->numChannels * sample->byteDepth;
+			int32_t bytesPastClusterStart = ((int32_t)thisPlayPos - (int32_t)clusterStartLocation) * playDirection;
+
+			// If there was valid audio data there...
+			if (bytesPastClusterStart >= 0) {
+				interpolationBuffer[0][0][i] = *(int16_t*)(thisPlayPos + 2);
+
+				if (sample->numChannels == 2) {
+					interpolationBuffer[1][0][i] = *(int16_t*)(thisPlayPos + 2 + sample->byteDepth);
+				}
+			}
+
+			// Or if not, just write zeros
+			else {
+				goto justWriteZeros;
+			}
 		}
 	}
 }
@@ -484,39 +505,35 @@ void SampleLowLevelReader::fillInterpolationBufferRetrospectively(Sample* sample
 bool SampleLowLevelReader::fillInterpolationBufferForward(SamplePlaybackGuide* guide, Sample* sample,
                                                           int32_t interpolationBufferSize, bool loopingAtLowLevel,
                                                           int32_t numSpacesToFill, int32_t priorityRating) {
-
-	if (clusters[0] == nullptr) {
-		// zero and exit fast
-		for (int32_t i = numSpacesToFill - 1; i >= 0; i--) {
-			interpolator_.buffer_l[i] = 0;
-			interpolator_.buffer_r[i] = 0;
-			currentPlayPos++;
-			if ((uint32_t)currentPlayPos >= interpolationBufferSize) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	// otherwise...
 	for (int32_t i = numSpacesToFill - 1; i >= 0; i--) {
-		bool stillGoing = changeClusterIfNecessary(guide, sample, loopingAtLowLevel, priorityRating);
-		if (!stillGoing) {
-			interpolator_.buffer_l[i] = 0;
-			interpolator_.buffer_r[i] = 0;
+
+		if (!clusters[0]) {
+doZeroesFillingBuffer:
+			interpolationBuffer[0][0][i] = 0;
+			if (sample->numChannels == 2) {
+				interpolationBuffer[1][0][i] = 0;
+			}
 			currentPlayPos++;
 			if ((uint32_t)currentPlayPos >= interpolationBufferSize) {
 				return false;
 			}
 		}
 
-		interpolator_.buffer_l[i] = *(int16_t*)(currentPlayPos + 2);
-		if (sample->numChannels == 2) {
-			interpolator_.buffer_r[i] = *(int16_t*)(currentPlayPos + 2 + sample->byteDepth);
-		}
+		else {
 
-		// And move forward one more
-		currentPlayPos += sample->numChannels * sample->byteDepth * guide->playDirection;
+			bool stillGoing = changeClusterIfNecessary(guide, sample, loopingAtLowLevel, priorityRating);
+			if (!stillGoing) {
+				goto doZeroesFillingBuffer;
+			}
+
+			interpolationBuffer[0][0][i] = *(int16_t*)(currentPlayPos + 2);
+			if (sample->numChannels == 2) {
+				interpolationBuffer[1][0][i] = *(int16_t*)(currentPlayPos + 2 + sample->byteDepth);
+			}
+
+			// And move forward one more
+			currentPlayPos += sample->numChannels * sample->byteDepth * guide->playDirection;
+		}
 	}
 
 	return true;
@@ -607,9 +624,9 @@ bool SampleLowLevelReader::considerUpcomingWindow(SamplePlaybackGuide* guide, Sa
 				int32_t offset = difference >> 1;
 
 				for (int32_t i = 0; i < interpolationBufferSize; i++) {
-					interpolator_.buffer_l[i] = interpolator_.buffer_l[i + offset];
+					interpolationBuffer[0][0][i] = interpolationBuffer[0][0][i + offset];
 					if (sample->numChannels == 2) {
-						interpolator_.buffer_r[i] = interpolator_.buffer_r[i + offset];
+						interpolationBuffer[1][0][i] = interpolationBuffer[1][0][i + offset];
 					}
 				}
 
@@ -639,9 +656,9 @@ bool SampleLowLevelReader::considerUpcomingWindow(SamplePlaybackGuide* guide, Sa
 				int32_t offset = difference >> 1;
 
 				for (int32_t i = 0; i < interpolationBufferSizeLastTime; i++) {
-					interpolator_.buffer_l[i + offset] = interpolator_.buffer_l[i];
+					interpolationBuffer[0][0][i + offset] = interpolationBuffer[0][0][i];
 					if (sample->numChannels == 2) {
-						interpolator_.buffer_r[i + offset] = interpolator_.buffer_r[i];
+						interpolationBuffer[1][0][i + offset] = interpolationBuffer[1][0][i];
 					}
 				}
 
@@ -654,9 +671,9 @@ bool SampleLowLevelReader::considerUpcomingWindow(SamplePlaybackGuide* guide, Sa
 
 				// If still here, fill far end with zeros. Not perfect, but it'll do.
 				for (int32_t i = (interpolationBufferSize - offset); i < interpolationBufferSize; i++) {
-					interpolator_.buffer_l[i] = 0;
+					interpolationBuffer[0][0][i] = 0;
 					if (sample->numChannels == 2) {
-						interpolator_.buffer_r[i] = 0;
+						interpolationBuffer[1][0][i] = 0;
 					}
 				}
 
@@ -724,7 +741,8 @@ doZeroes:
 					}
 
 					// Grab the value of the sample we're now at, to use for interpolation
-					bufferIndividualSampleForInterpolation(sample->numChannels, sample->byteDepth, currentPlayPos);
+					bufferIndividualSampleForInterpolation(sample->bitMask, sample->numChannels, sample->byteDepth,
+					                                       currentPlayPos);
 
 					// And move forward one more
 					currentPlayPos += bytesPerSample * guide->playDirection;
@@ -861,19 +879,46 @@ doZeroes:
 	return true;
 }
 
-void SampleLowLevelReader::bufferIndividualSampleForInterpolation(int32_t numChannels, int32_t byteDepth,
-                                                                  char* __restrict__ playPosNow) {
-	interpolator_.pushL(*(int16_t*)(playPosNow + 2));
+#pragma GCC push_options
+#pragma GCC optimize("no-tree-loop-distribute-patterns")
+void SampleLowLevelReader::bufferIndividualSampleForInterpolation(uint32_t bitMask, int32_t numChannels,
+                                                                  int32_t byteDepth, char* __restrict__ playPosNow) {
+
+	// This works better than using memmoves. Ideally we'd switch this off if not smoothly interpolating - check that
+	// that's actually more efficient though
+	for (int32_t i = kInterpolationMaxNumSamples - 1; i >= 1; i--) {
+		interpolationBuffer[0][0][i] = interpolationBuffer[0][0][i - 1];
+		if (numChannels == 2) {
+			interpolationBuffer[1][0][i] = interpolationBuffer[1][0][i - 1];
+		}
+	}
+
+	interpolationBuffer[0][0][0] = *(int16_t*)(playPosNow + 2);
+
 	if (numChannels == 2) {
-		interpolator_.pushR(*(int16_t*)(playPosNow + 2 + byteDepth));
+		interpolationBuffer[1][0][0] = *(int16_t*)(playPosNow + 2 + byteDepth);
 	}
 }
 
+#pragma GCC pop_options
+
 void SampleLowLevelReader::bufferZeroForInterpolation(int32_t numChannels) {
-	interpolator_.pushL(0);
-	if (numChannels == 2) {
-		interpolator_.pushR(0);
+
+	// This works better than using memmoves. Ideally we'd switch this off if not smoothly interpolating - check that
+	// that's actually more efficient though
+	for (int32_t i = kInterpolationMaxNumSamples - 1; i >= 1; i--) {
+		interpolationBuffer[0][0][i] = interpolationBuffer[0][0][i - 1];
+		if (numChannels == 2) {
+			interpolationBuffer[1][0][i] = interpolationBuffer[1][0][i - 1];
+		}
 	}
+
+	interpolationBuffer[0][0][0] = 0;
+
+	if (numChannels == 2) {
+		interpolationBuffer[1][0][0] = 0;
+	}
+
 	currentPlayPos++;
 }
 
@@ -897,7 +942,7 @@ void SampleLowLevelReader::jumpForwardLinear(int32_t numChannels, int32_t byteDe
 
 	oscPos += phaseIncrement;
 	int32_t numSamplesToJumpForward = oscPos >> 24;
-	if (numSamplesToJumpForward != 0) {
+	if (numSamplesToJumpForward) {
 		oscPos &= 16777215;
 
 		// If jumping forward by more than INTERPOLATION_BUFFER_SIZE, we first need to jump to the one before we're
@@ -909,35 +954,37 @@ void SampleLowLevelReader::jumpForwardLinear(int32_t numChannels, int32_t byteDe
 
 		if (numChannels == 2) {
 			if (numSamplesToJumpForward >= 2) {
-				interpolator_.buffer_l[1] = *(int16_t*)(currentPlayPos + 2);
-				interpolator_.buffer_r[1] = *(int16_t*)(currentPlayPos + 2 + byteDepth);
+				interpolationBuffer[0][0][1] = *(int16_t*)(currentPlayPos + 2);
+				interpolationBuffer[1][0][1] = *(int16_t*)(currentPlayPos + 2 + byteDepth);
 				currentPlayPos += jumpAmount;
 			}
 			else {
-				interpolator_.buffer_l[1] = interpolator_.buffer_l[0];
-				interpolator_.buffer_r[1] = interpolator_.buffer_r[0];
+				interpolationBuffer[0][0][1] = interpolationBuffer[0][0][0];
+				interpolationBuffer[1][0][1] = interpolationBuffer[1][0][0];
 			}
-			interpolator_.buffer_r[0] = *(int16_t*)(currentPlayPos + 2 + byteDepth);
+			interpolationBuffer[1][0][0] = *(int16_t*)(currentPlayPos + 2 + byteDepth);
 		}
 
 		else {
 			if (numSamplesToJumpForward >= 2) {
-				interpolator_.buffer_l[1] = *(int16_t*)(currentPlayPos + 2);
+				interpolationBuffer[0][0][1] = *(int16_t*)(currentPlayPos + 2);
 				currentPlayPos += jumpAmount;
 			}
 			else {
-				interpolator_.buffer_l[1] = interpolator_.buffer_l[0];
+				interpolationBuffer[0][0][1] = interpolationBuffer[0][0][0];
 			}
 		}
 
 		// Putting these down here did speed things up!
-		interpolator_.buffer_l[0] = *(int16_t*)(currentPlayPos + 2);
+		interpolationBuffer[0][0][0] = *(int16_t*)(currentPlayPos + 2);
 		currentPlayPos += jumpAmount;
 	}
 }
 
-constexpr static size_t numBitsInTableSize = 8;
-constexpr static size_t rshiftAmount = ((24 + kInterpolationMaxNumSamplesMagnitude) - 16 - numBitsInTableSize + 1);
+#define numBitsInTableSize 8
+#define rshiftAmount                                                                                                   \
+	((24 + kInterpolationMaxNumSamplesMagnitude) - 16 - numBitsInTableSize                                             \
+	 + 1) // that's (numBitsInInput - 16 - numBitsInTableSize); = 4 for now
 
 // This stuff is in its own function here rather than in Voice because for some reason it's faster
 void SampleLowLevelReader::readSamplesResampled(int32_t** __restrict__ oscBufferPos, int32_t numSamplesTotal,
@@ -958,6 +1005,8 @@ void SampleLowLevelReader::readSamplesResampled(int32_t** __restrict__ oscBuffer
 
 	int32_t const* const oscBufferEnd = oscBufferPosNow + numSamplesTotal * numChannelsAfterCondensing;
 
+	bool const stillGotActualData = clusters[0];
+
 	// Windowed sinc interpolation
 	if (interpolationBufferSize > 2) {
 
@@ -970,7 +1019,7 @@ void SampleLowLevelReader::readSamplesResampled(int32_t** __restrict__ oscBuffer
 
 		do {
 
-			if (clusters[0] != nullptr) [[likely]] {
+			if (__builtin_expect(stillGotActualData, 1)) {
 
 				oscPos += phaseIncrement;
 				int32_t numSamplesToJumpForward = oscPos >> 24;
@@ -986,13 +1035,20 @@ void SampleLowLevelReader::readSamplesResampled(int32_t** __restrict__ oscBuffer
 
 					int16_t sourceL = *(int16_t*)currentPlayPosNow;
 
-					interpolator_.jumpForward(numSamplesToJumpForward);
-					numSamplesToJumpForward--;
+					for (int32_t i = kInterpolationMaxNumSamples - 1; i >= numSamplesToJumpForward; i--) {
+						interpolationBuffer[0][0][i] = interpolationBuffer[0][0][i - numSamplesToJumpForward];
+					}
 
 					if (numChannels == 2) {
+						for (int32_t i = kInterpolationMaxNumSamples - 1; i >= numSamplesToJumpForward; i--) {
+							interpolationBuffer[1][0][i] = interpolationBuffer[1][0][i - numSamplesToJumpForward];
+						}
+
+						numSamplesToJumpForward--;
+
 						while (true) {
-							interpolator_.buffer_l[numSamplesToJumpForward] = sourceL;
-							interpolator_.buffer_r[numSamplesToJumpForward] =
+							interpolationBuffer[0][0][numSamplesToJumpForward] = sourceL;
+							interpolationBuffer[1][0][numSamplesToJumpForward] =
 							    *(int16_t*)(currentPlayPosNow + byteDepth);
 							currentPlayPosNow += jumpAmount;
 							if (!numSamplesToJumpForward) {
@@ -1004,9 +1060,12 @@ void SampleLowLevelReader::readSamplesResampled(int32_t** __restrict__ oscBuffer
 					}
 
 					else {
+
+						numSamplesToJumpForward--;
+
 						while (true) {
 							currentPlayPosNow += jumpAmount;
-							interpolator_.buffer_l[numSamplesToJumpForward] = sourceL;
+							interpolationBuffer[0][0][numSamplesToJumpForward] = sourceL;
 							if (!numSamplesToJumpForward) {
 								goto skipFirstSmooth;
 							}
@@ -1021,20 +1080,21 @@ void SampleLowLevelReader::readSamplesResampled(int32_t** __restrict__ oscBuffer
 			}
 
 skipFirstSmooth:
-			auto sampleRead = interpolator_.interpolate(numChannels, whichKernel, oscPos);
+			int32_t sampleRead[2];
+			deluge::dsp::interpolate(sampleRead, numChannels, whichKernel, oscPos, interpolationBuffer);
 
 			int32_t existingValueL = *oscBufferPosNow;
 
 			// If caching, do that now
 			if (writingCache) {
 				for (int32_t i = 4 - kCacheByteDepth; i < 4; i++) {
-					*cacheWritePosNow = ((char*)&sampleRead.l)[i];
+					*cacheWritePosNow = ((char*)&sampleRead[0])[i];
 					cacheWritePosNow++;
 				}
 
 				if (numChannels == 2) {
 					for (int32_t i = 4 - kCacheByteDepth; i < 4; i++) {
-						*cacheWritePosNow = ((char*)&sampleRead.r)[i];
+						*cacheWritePosNow = ((char*)&sampleRead[1])[i];
 						cacheWritePosNow++;
 					}
 				}
@@ -1042,19 +1102,22 @@ skipFirstSmooth:
 
 			// If condensing to mono, do that now
 			if (numChannels == 2 && numChannelsAfterCondensing == 1) {
-				sampleRead.l = ((sampleRead.l / 2) + (sampleRead.r / 2));
+				sampleRead[0] = ((sampleRead[0] >> 1) + (sampleRead[1] >> 1));
 			}
 
 			*amplitude += amplitudeIncrement;
 
 			// Mono / left channel (or stereo condensed to mono)
-			*oscBufferPosNow = multiply_accumulate_32x32_rshift32_rounded(existingValueL, sampleRead.l, *amplitude);
+			*oscBufferPosNow = multiply_accumulate_32x32_rshift32_rounded(
+			    existingValueL, sampleRead[0],
+			    *amplitude); // sourceAmplitude is modified above; using accumulate made no difference
 			oscBufferPosNow++;
 
 			// Right channel
 			if (numChannelsAfterCondensing == 2) {
 				int32_t existingValueR = *oscBufferPosNow;
-				*oscBufferPosNow = multiply_accumulate_32x32_rshift32_rounded(existingValueR, sampleRead.r, *amplitude);
+				*oscBufferPosNow =
+				    multiply_accumulate_32x32_rshift32_rounded(existingValueR, sampleRead[1], *amplitude);
 				oscBufferPosNow++;
 			}
 		} while (oscBufferPosNow != oscBufferEnd);
@@ -1070,7 +1133,7 @@ skipFirstSmooth:
 		}
 
 		do {
-			if (clusters[0] != nullptr) {
+			if (stillGotActualData) {
 				jumpForwardLinear(numChannels, byteDepth, bitMask, jumpAmount, phaseIncrement);
 			}
 			else {
@@ -1078,25 +1141,29 @@ skipFirstSmooth:
 			}
 
 skipFirstLinear:
-			auto sampleRead = interpolator_.interpolateLinear(numChannels, oscPos);
+			int32_t sampleRead[2];
+			deluge::dsp::interpolateLinear(sampleRead, numChannels, whichKernel, oscPos, interpolationBuffer);
 
 			int32_t existingValueL = *oscBufferPosNow;
 
 			// If condensing to mono, do that now
 			if (numChannels == 2 && numChannelsAfterCondensing == 1) {
-				sampleRead.l = ((sampleRead.l >> 1) + (sampleRead.r >> 1));
+				sampleRead[0] = ((sampleRead[0] >> 1) + (sampleRead[1] >> 1));
 			}
 
 			*amplitude += amplitudeIncrement;
 
 			// Mono / left channel (or stereo condensed to mono)
-			*oscBufferPosNow = multiply_accumulate_32x32_rshift32_rounded(existingValueL, sampleRead.l, *amplitude);
+			*oscBufferPosNow = multiply_accumulate_32x32_rshift32_rounded(
+			    existingValueL, sampleRead[0],
+			    *amplitude); // sourceAmplitude is modified above; using accumulate made no difference
 			oscBufferPosNow++;
 
 			// Right channel
 			if (numChannelsAfterCondensing == 2) {
 				int32_t existingValueR = *oscBufferPosNow;
-				*oscBufferPosNow = multiply_accumulate_32x32_rshift32_rounded(existingValueR, sampleRead.r, *amplitude);
+				*oscBufferPosNow =
+				    multiply_accumulate_32x32_rshift32_rounded(existingValueR, sampleRead[1], *amplitude);
 				oscBufferPosNow++;
 			}
 		} while (oscBufferPosNow != oscBufferEnd);
@@ -1193,7 +1260,7 @@ bool SampleLowLevelReader::readSamplesForTimeStretching(
 		else {
 			bool doneAnySamplesYet = false;
 			readSamplesResampled(&outputBuffer, samplesNow, sample, jumpAmount, numChannels, numChannelsAfterCondensing,
-			                     phaseIncrement, &amplitude, amplitudeIncrement, bufferSize, false, nullptr,
+			                     phaseIncrement, &amplitude, amplitudeIncrement, bufferSize, false, NULL,
 			                     &doneAnySamplesYet, timeStretcher, bufferingToTimeStretcher, whichKernel);
 		}
 
@@ -1203,49 +1270,31 @@ bool SampleLowLevelReader::readSamplesForTimeStretching(
 	return true;
 }
 
-void SampleLowLevelReader::steal_clusters(SampleLowLevelReader& other, bool stealReasons) {
+void SampleLowLevelReader::cloneFrom(SampleLowLevelReader* other, bool stealReasons) {
+
 	for (int32_t l = 0; l < kNumClustersLoadedAhead; l++) {
-		if (clusters[l] != nullptr) {
-			audioFileManager.removeReasonFromCluster(*clusters[l], "E131", false);
+		if (clusters[l]) {
+			audioFileManager.removeReasonFromCluster(clusters[l], "E131", false);
 		}
 
-		clusters[l] = other.clusters[l];
+		clusters[l] = other->clusters[l];
 
-		if (clusters[l] != nullptr) {
+		if (clusters[l]) {
 			if (stealReasons) {
-				other.clusters[l] = nullptr;
+				other->clusters[l] = NULL;
 			}
 			else {
-				clusters[l]->addReason();
+				audioFileManager.addReasonToCluster(clusters[l]);
 			}
 		}
 	}
-}
-SampleLowLevelReader::SampleLowLevelReader(SampleLowLevelReader& other, bool stealReasons)
-    : oscPos{other.oscPos}, currentPlayPos{other.currentPlayPos}, reassessmentLocation{other.reassessmentLocation},
-      clusterStartLocation{other.clusterStartLocation}, reassessmentAction{other.reassessmentAction},
-      interpolationBufferSizeLastTime{other.interpolationBufferSizeLastTime}, interpolator_{other.interpolator_} {
 
-	steal_clusters(other, stealReasons);
-}
-SampleLowLevelReader::SampleLowLevelReader(SampleLowLevelReader&& other) noexcept
-    : oscPos{other.oscPos}, currentPlayPos{other.currentPlayPos}, reassessmentLocation{other.reassessmentLocation},
-      clusterStartLocation{other.clusterStartLocation}, reassessmentAction{other.reassessmentAction},
-      interpolationBufferSizeLastTime{other.interpolationBufferSizeLastTime}, interpolator_{other.interpolator_} {
-	steal_clusters(other, true);
-}
-SampleLowLevelReader& SampleLowLevelReader::operator=(SampleLowLevelReader&& other) noexcept {
-	if (this == &other) {
-		return *this;
-	}
-	oscPos = other.oscPos;
-	currentPlayPos = other.currentPlayPos;
-	reassessmentLocation = other.reassessmentLocation;
-	clusterStartLocation = other.clusterStartLocation;
-	reassessmentAction = other.reassessmentAction;
-	interpolationBufferSizeLastTime = other.interpolationBufferSizeLastTime;
-	interpolator_ = other.interpolator_;
-	unassignAllReasons(false);
-	steal_clusters(other, true);
-	return *this;
+	memcpy(interpolationBuffer.data(), other->interpolationBuffer.data(), sizeof(interpolationBuffer));
+
+	oscPos = other->oscPos;
+	currentPlayPos = other->currentPlayPos;
+	reassessmentLocation = other->reassessmentLocation;
+	clusterStartLocation = other->clusterStartLocation;
+	reassessmentAction = other->reassessmentAction;
+	interpolationBufferSizeLastTime = other->interpolationBufferSizeLastTime;
 }

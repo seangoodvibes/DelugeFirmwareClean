@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import io
 import xml.etree.ElementTree as ET
 
 
@@ -22,20 +23,20 @@ class Pin:
     def render_as_output(self, g, clazz):
         path = ET.SubElement(g, "path")
         if self.facing_left:
-            p = "M 0,0"
+            p = f"M 0,0"
             p += f"H {self.width} "
             p += f"V {UNIT_HEIGHT} "
-            p += "H 0 "
+            p += f"H 0 "
             p += f"l -{HALF_HEIGHT},-{HALF_HEIGHT} "
             p += "Z"
             self.tip_x = self.left - HALF_HEIGHT
         else:
-            p = "M 0,0 "
+            p = f"M 0,0 "
             p += f"H {self.width} "
             p += f"l {HALF_HEIGHT},{HALF_HEIGHT} "
             p += f"l -{HALF_HEIGHT},{HALF_HEIGHT} "
-            p += "H 0 "
-            p += "Z"
+            p += f"H 0 "
+            p += f"Z"
             self.tip_x = self.left + self.width + HALF_HEIGHT
         path.attrib["d"] = p
         self.tip_y = self.top + HALF_HEIGHT
@@ -44,18 +45,18 @@ class Pin:
     def render_as_input(self, g, clazz):
         path = ET.SubElement(g, "path")
         if self.facing_left:
-            p = f"M -{LINE_WEIGHT / 2},0 "
+            p = f"M -{LINE_WEIGHT/2},0 "
             p += f"H {self.width} "
             p += f"l {HALF_HEIGHT},{HALF_HEIGHT} "
             p += f"l -{HALF_HEIGHT},{HALF_HEIGHT} "
-            p += f"H -{LINE_WEIGHT / 2}"
+            p += f"H -{LINE_WEIGHT/2}"
             self.tip_x = self.left - LINE_WEIGHT / 2
         else:
-            p = f"M {self.width + LINE_WEIGHT},0 "
+            p = f"M {self.width+LINE_WEIGHT},0 "
             p += "H 0 "
             p += f"l -{HALF_HEIGHT},{HALF_HEIGHT} "
             p += f"l {HALF_HEIGHT},{HALF_HEIGHT} "
-            p += f"H {self.width + LINE_WEIGHT}"
+            p += f"H {self.width+LINE_WEIGHT}"
             self.tip_x = self.left + self.width + LINE_WEIGHT
         path.attrib["d"] = p
         path.attrib["class"] = clazz
@@ -69,14 +70,14 @@ class Pin:
             d += "H 0 "
             d += f"A 5 5, 0, 0, 0, 0, {UNIT_HEIGHT}"
             d += f"H {self.width} "
-            d += "Z"
+            d += f"Z"
             self.tip_x = self.left - HALF_HEIGHT
         else:
-            d = "M 0,0 "
+            d = f"M 0,0 "
             d += f"H {self.width} "
             d += f"a 5 5, 0, 0, 1, 0, {UNIT_HEIGHT}"
-            d += "H 0 "
-            d += "Z"
+            d += f"H 0 "
+            d += f"Z"
             self.tip_x = self.left + self.width + HALF_HEIGHT
         path.attrib["d"] = d
         self.tip_y = self.top + HALF_HEIGHT
@@ -244,7 +245,7 @@ class Module:
         )
 
         separator = ET.SubElement(g, "path")
-        separator.attrib["d"] = f"M 0,{UNIT_HEIGHT + 2 * PADDING} H {width}"
+        separator.attrib["d"] = f"M 0,{UNIT_HEIGHT+2*PADDING} H {width}"
 
         if self.chip_name is not None:
             chip_rect_width = width - 10

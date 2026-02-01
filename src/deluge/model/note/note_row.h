@@ -23,7 +23,6 @@
 #include "model/iterance/iterance.h"
 #include "model/note/note_vector.h"
 #include "modulation/params/param_manager.h"
-#include "processing/sound/sound_instrument.h"
 
 #define SQUARE_NEW_NOTE 1
 #define SQUARE_NOTE_HEAD 2
@@ -87,6 +86,9 @@ struct PendingNoteOnList {
 
 constexpr int32_t kQuantizationPrecision = 10;
 
+#define STATUS_OFF 0
+#define STATUS_SEQUENCED_NOTE 1
+
 /// An ordered list of notes which all share the same nominal y value.
 ///
 /// In kits, the y value represents the row within the kit directly. In other types of clips, the y value maps to a MIDI
@@ -105,7 +107,7 @@ public:
 	               int32_t xEnd = kDisplayWidth, bool drawRepeats = false);
 	void deleteNoteByPos(ModelStackWithNoteRow* modelStack, int32_t pos, Action* action);
 	void stopCurrentlyPlayingNote(ModelStackWithNoteRow* modelStack, bool actuallySoundChange = true,
-	                              Note* note = nullptr);
+	                              Note* note = NULL);
 	bool generateRepeats(ModelStackWithNoteRow* modelStack, uint32_t oldLength, uint32_t newLength,
 	                     int32_t numRepeatsRounded, Action* action);
 	void toggleMute(ModelStackWithNoteRow* modelStack, bool clipIsActiveAndPlaybackIsOn);
@@ -119,7 +121,7 @@ public:
 	void readFromFlash(InstrumentClip* parentClip);
 	uint32_t getNumNotes();
 	void setDrum(Drum* newDrum, Kit* kit, ModelStackWithNoteRow* modelStack,
-	             InstrumentClip* favourClipForCloningParamManager = nullptr, ParamManager* paramManager = nullptr,
+	             InstrumentClip* favourClipForCloningParamManager = NULL, ParamManager* paramManager = NULL,
 	             bool backupOldParamManager = true);
 
 	int32_t getDistanceToNextNote(int32_t pos, ModelStackWithNoteRow const* modelStack, bool reversed = false);
@@ -156,7 +158,7 @@ public:
 
 	// External classes aren't really supposed to set this to OFF. Call something like cancelAutitioning() instead -
 	// which calls Clip::expectEvent(), which is needed
-	bool sequenced;
+	uint8_t soundingStatus;
 
 	/// Time before which all note events should be ignored during live playback. 0 means all notes should play (i.e. a
 	/// note event at the time stored here should be allowed to sound). When doing quantized recording, we might have
@@ -235,7 +237,7 @@ public:
 	                             bool shouldJustDeleteNodes = false);
 	SequenceDirection getEffectiveSequenceDirectionMode(ModelStackWithNoteRow const* modelStack);
 	bool recordPolyphonicExpressionEvent(ModelStackWithNoteRow* modelStackWithNoteRow, int32_t newValueBig,
-	                                     int32_t expressionDimension, bool forDrum);
+	                                     int32_t whichExpressionDimension, bool forDrum);
 	void setSequenceDirectionMode(ModelStackWithNoteRow* modelStack, SequenceDirection newMode);
 	bool isAuditioning(ModelStackWithNoteRow* modelStack);
 
@@ -243,12 +245,11 @@ public:
 
 private:
 	void playNote(bool, ModelStackWithNoteRow* modelStack, Note*, int32_t ticksLate = 0, uint32_t samplesLate = 0,
-	              bool noteMightBeConstant = false, PendingNoteOnList* pendingNoteOnList = nullptr);
+	              bool noteMightBeConstant = false, PendingNoteOnList* pendingNoteOnList = NULL);
 	void playNextNote(InstrumentClip*, bool, bool noteMightBeConstant = false,
-	                  PendingNoteOnList* pendingNoteOnList = nullptr);
+	                  PendingNoteOnList* pendingNoteOnList = NULL);
 	void findNextNoteToPlay(uint32_t);
 	void attemptLateStartOfNextNoteToPlay(ModelStackWithNoteRow* modelStack, Note* note);
-	bool check_for_note_still_sounding(ModelStackWithNoteRow* modelStack, SoundInstrument* output);
 	bool noteRowMayMakeSound(bool);
 	void drawTail(int32_t startTail, int32_t endTail, uint8_t squareColour[], bool overwriteExisting,
 	              uint8_t image[][3], uint8_t occupancyMask[]);

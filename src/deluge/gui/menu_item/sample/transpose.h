@@ -18,6 +18,7 @@
 #include "gui/menu_item/formatted_title.h"
 #include "gui/menu_item/source/transpose.h"
 #include "gui/ui/sound_editor.h"
+#include "model/clip/instrument_clip.h"
 #include "model/instrument/kit.h"
 #include "model/model_stack.h"
 #include "model/song/song.h"

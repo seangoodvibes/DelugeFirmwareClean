@@ -1,6 +1,7 @@
 #pragma once
 #include "gui/menu_item/audio_clip/audio_source_selector.h"
 #include "gui/menu_item/audio_clip/sample_marker_editor.h"
+#include "gui/menu_item/defaults/swing_interval.h"
 #include "gui/menu_item/edit_name.h"
 #include "gui/menu_item/filter/param.h"
 #include "gui/menu_item/firmware/version.h"
@@ -29,6 +30,9 @@
 #include "gui/menu_item/stem_export/start.h"
 #include "gui/menu_item/submenu.h"
 #include "gui/menu_item/submenu/mod_fx.h"
+#include <array>
+#include <gui/menu_item/horizontal_menu.h>
+#include <gui/menu_item/submenu/arp_mpe_submenu.h>
 
 namespace deluge::gui::menu_item {
 class HorizontalMenu;

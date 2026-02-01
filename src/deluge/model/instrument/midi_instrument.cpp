@@ -28,12 +28,12 @@
 #include "model/clip/instrument_clip.h"
 #include "model/song/song.h"
 #include "modulation/arpeggiator.h"
+#include "modulation/midi/label/midi_label.h"
 #include "modulation/midi/midi_param.h"
 #include "modulation/midi/midi_param_collection.h"
 #include "modulation/params/param_set.h"
 #include "storage/storage_manager.h"
 #include <cstring>
-#include <string_view>
 
 int16_t lastNoteOffOrder = 1;
 
@@ -117,7 +117,7 @@ ModelStackWithAutoParam* MIDIInstrument::getParamFromModEncoder(int32_t whichMod
 	if (!modelStack->paramManager) { // Could be NULL - if the user is holding down an audition pad in Arranger, and we
 		                             // have no Clips
 noParam:
-		return modelStack->addParamCollectionAndId(nullptr, nullptr, 0)->addAutoParam(nullptr); // "No param"
+		return modelStack->addParamCollectionAndId(NULL, NULL, 0)->addAutoParam(NULL); // "No param"
 	}
 
 	int32_t paramId = modKnobCCAssignments[modKnobMode * kNumPhysicalModKnobs + whichModEncoder];
@@ -142,7 +142,7 @@ MIDIInstrument::getParamToControlFromInputMIDIChannel(int32_t cc, ModelStackWith
 	if (!modelStack->paramManager) { // Could be NULL - if the user is holding down an audition pad in Arranger, and we
 		                             // have no Clips
 noParam:
-		return modelStack->addParamCollectionAndId(nullptr, nullptr, 0)->addAutoParam(nullptr); // "No param"
+		return modelStack->addParamCollectionAndId(NULL, NULL, 0)->addAutoParam(NULL); // "No param"
 	}
 
 	ParamCollectionSummary* summary;
@@ -205,21 +205,21 @@ int32_t MIDIInstrument::getOutputMasterChannel() {
 	}
 }
 
-void MIDIInstrument::monophonicExpressionEvent(int32_t newValue, int32_t expressionDimension) {
-	lastMonoExpression[expressionDimension] = newValue;
-	sendMonophonicExpressionEvent(expressionDimension);
+void MIDIInstrument::monophonicExpressionEvent(int32_t newValue, int32_t whichExpressionDimension) {
+	lastMonoExpression[whichExpressionDimension] = newValue;
+	sendMonophonicExpressionEvent(whichExpressionDimension);
 }
 
-void MIDIInstrument::sendMonophonicExpressionEvent(int32_t expressionDimension) {
+void MIDIInstrument::sendMonophonicExpressionEvent(int32_t whichExpressionDimension) {
 
 	int32_t masterChannel = getOutputMasterChannel();
 
-	switch (expressionDimension) {
+	switch (whichExpressionDimension) {
 	case X_PITCH_BEND: {
-		int32_t new_value =
-		    add_saturate(lastCombinedPolyExpression[expressionDimension], lastMonoExpression[expressionDimension]);
-		int32_t value_small = (new_value >> 18) + 8192;
-		midiEngine.sendPitchBend(this, masterChannel, value_small, getChannel());
+		int32_t newValue = add_saturation(lastCombinedPolyExpression[whichExpressionDimension],
+		                                  lastMonoExpression[whichExpressionDimension]);
+		int32_t valueSmall = (newValue >> 18) + 8192;
+		midiEngine.sendPitchBend(this, masterChannel, valueSmall & 127, valueSmall >> 7, getChannel());
 		break;
 	}
 
@@ -228,8 +228,8 @@ void MIDIInstrument::sendMonophonicExpressionEvent(int32_t expressionDimension) 
 		// this means that without sending CC1 on the master channel poly expression below 64 will
 		// send as mod wheel 0. However this is better than the alternative of sending erroneous values
 		// because the sound engine initializes MPE-Y as 0 (e.g. a CC value of 64)
-		int32_t polyPart = (lastCombinedPolyExpression[expressionDimension] >> 24);
-		int32_t monoPart = lastMonoExpression[expressionDimension] >> 24;
+		int32_t polyPart = (lastCombinedPolyExpression[whichExpressionDimension] >> 24);
+		int32_t monoPart = lastMonoExpression[whichExpressionDimension] >> 24;
 		int32_t newValue = std::clamp<int32_t>(polyPart + monoPart, 0, 127);
 		// send CC1 for monophonic expression - monophonic synths won't do anything useful with CC74
 
@@ -237,10 +237,10 @@ void MIDIInstrument::sendMonophonicExpressionEvent(int32_t expressionDimension) 
 		break;
 	}
 	case Z_PRESSURE: {
-		int32_t new_value =
-		    add_saturate(lastCombinedPolyExpression[expressionDimension], lastMonoExpression[expressionDimension])
-		    >> 24;
-		midiEngine.sendChannelAftertouch(this, masterChannel, new_value, getChannel());
+		int32_t newValue = add_saturation(lastCombinedPolyExpression[whichExpressionDimension],
+		                                  lastMonoExpression[whichExpressionDimension])
+		                   >> 24;
+		midiEngine.sendChannelAftertouch(this, masterChannel, newValue, getChannel());
 		break;
 	}
 	default:
@@ -374,11 +374,11 @@ void MIDIInstrument::writeCCLabelsToFile(Serializer& writer) {
 	writer.writeOpeningTagBeginning("ccLabels");
 	for (int32_t i = 0; i < kNumRealCCNumbers; i++) {
 		if (i != CC_EXTERNAL_MOD_WHEEL) {
-			auto it = labels.find(i);
+			MIDILabel* midiLabel = midiLabelCollection.labels.getLabelFromCC(i);
 			char ccNumber[10];
 			intToString(i, ccNumber, 1);
-			if (it != labels.end()) {
-				writer.writeAttribute(ccNumber, it->second.data());
+			if (midiLabel) {
+				writer.writeAttribute(ccNumber, midiLabel->name.get());
 			}
 			else {
 				writer.writeAttribute(ccNumber, "");
@@ -460,7 +460,7 @@ Error MIDIInstrument::readModKnobAssignmentsFromFile(int32_t readAutomationUpToP
 	Deserializer& reader = *activeDeserializer;
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
 		if (!strcmp(tagName, "modKnob")) {
-			MIDIParamCollection* midiParamCollection = nullptr;
+			MIDIParamCollection* midiParamCollection = NULL;
 			if (paramManager) {
 				midiParamCollection = paramManager->getMIDIParamCollection();
 			}
@@ -537,7 +537,7 @@ Error MIDIInstrument::readCCLabelsFromFile(Deserializer& reader) {
 			continue;
 		}
 
-		labels[cc] = reader.readTagOrAttributeValue();
+		midiLabelCollection.labels.setOrCreateLabelForCC(cc, reader.readTagOrAttributeValue());
 
 		error = Error::NONE;
 
@@ -795,9 +795,9 @@ traverseClips2:
 	return newCC;
 }
 
-void MIDIInstrument::offerReceivedNote(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDICable& cable,
-                                       bool on, int32_t receivedChannel, int32_t note, int32_t velocity,
-                                       bool shouldRecordNotes, bool* doingMidiThru) {
+void MIDIInstrument::offerReceivedNote(ModelStackWithTimelineCounter* modelStackWithTimelineCounter,
+                                       MIDIDevice* fromDevice, bool on, int32_t receivedChannel, int32_t note,
+                                       int32_t velocity, bool shouldRecordNotes, bool* doingMidiThru) {
 
 	if (midiInput.channelOrZone == receivedChannel) {
 
@@ -810,13 +810,13 @@ void MIDIInstrument::offerReceivedNote(ModelStackWithTimelineCounter* modelStack
 		}
 	}
 
-	NonAudioInstrument::offerReceivedNote(modelStackWithTimelineCounter, cable, on, receivedChannel, note, velocity,
-	                                      shouldRecordNotes, doingMidiThru);
+	NonAudioInstrument::offerReceivedNote(modelStackWithTimelineCounter, fromDevice, on, receivedChannel, note,
+	                                      velocity, shouldRecordNotes, doingMidiThru);
 }
 
 void MIDIInstrument::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, int32_t noteIndex) {
 	int32_t channel = getChannel();
-	ArpeggiatorSettings* arpSettings = nullptr;
+	ArpeggiatorSettings* arpSettings = NULL;
 	if (activeClip) {
 		arpSettings = &((InstrumentClip*)activeClip)->arpSettings;
 	}
@@ -963,7 +963,8 @@ void MIDIInstrument::outputAllMPEValuesOnMemberChannel(int16_t const* mpeValuesT
 		int32_t outputValue14 = mpeValuesToUse[0] >> 2;
 		mpeOutputMemberChannels[outputMemberChannel].lastXValueSent = outputValue14;
 		int32_t outputValue14Unsigned = outputValue14 + 8192;
-		midiEngine.sendPitchBend(this, outputMemberChannel, outputValue14Unsigned, channel);
+		midiEngine.sendPitchBend(this, outputMemberChannel, outputValue14Unsigned & 127, outputValue14Unsigned >> 7,
+		                         channel);
 	}
 
 	{ // Y
@@ -1073,7 +1074,7 @@ uint8_t const shiftAmountsFrom16Bit[] = {2, 9, 8};
 // well use the 32-bit version here. Although, could it have even got more than 14 bits of meaningful value in the first
 // place?
 void MIDIInstrument::polyphonicExpressionEventPostArpeggiator(int32_t value32, int32_t noteCodeAfterArpeggiation,
-                                                              int32_t expressionDimension, ArpNote* arpNote,
+                                                              int32_t whichExpressionDimension, ArpNote* arpNote,
                                                               int32_t noteIndex) {
 	int32_t channel = getChannel();
 	if (sendsToInternal()) {
@@ -1081,7 +1082,7 @@ void MIDIInstrument::polyphonicExpressionEventPostArpeggiator(int32_t value32, i
 	}
 	// If we don't have MPE output...
 	else if (!sendsToMPE()) {
-		if (expressionDimension == 2) {
+		if (whichExpressionDimension == 2) {
 			if (!collapseAftertouch) {
 				// We can only send Z - and that's as polyphonic aftertouch
 				midiEngine.sendPolyphonicAftertouch(this, channel, value32 >> 24, noteCodeAfterArpeggiation,
@@ -1089,11 +1090,11 @@ void MIDIInstrument::polyphonicExpressionEventPostArpeggiator(int32_t value32, i
 				return;
 			}
 			else {
-				combineMPEtoMono(value32, expressionDimension);
+				combineMPEtoMono(value32, whichExpressionDimension);
 			}
 		}
 		else if (collapseMPE) {
-			combineMPEtoMono(value32, expressionDimension);
+			combineMPEtoMono(value32, whichExpressionDimension);
 		}
 	}
 
@@ -1113,7 +1114,7 @@ void MIDIInstrument::polyphonicExpressionEventPostArpeggiator(int32_t value32, i
 				for (int32_t i = 0; i < ARP_MAX_INSTRUCTION_NOTES; i++) {
 					if (lookingAtArpNote->outputMemberChannel[i] == memberChannel) {
 						numNotesFound++;
-						mpeValuesSum += lookingAtArpNote->mpeValues[expressionDimension];
+						mpeValuesSum += lookingAtArpNote->mpeValues[whichExpressionDimension];
 					}
 				}
 			}
@@ -1122,10 +1123,10 @@ void MIDIInstrument::polyphonicExpressionEventPostArpeggiator(int32_t value32, i
 			if (numNotesFound > 1) {
 				int32_t averageValue16 = mpeValuesSum / numNotesFound;
 
-				int32_t averageValue7Or14 = averageValue16 >> shiftAmountsFrom16Bit[expressionDimension];
+				int32_t averageValue7Or14 = averageValue16 >> shiftAmountsFrom16Bit[whichExpressionDimension];
 				int32_t lastValue7Or14 =
-				    expressionDimension
-				        ? mpeOutputMemberChannels[memberChannel].lastYAndZValuesSent[expressionDimension - 1]
+				    whichExpressionDimension
+				        ? mpeOutputMemberChannels[memberChannel].lastYAndZValuesSent[whichExpressionDimension - 1]
 				        : mpeOutputMemberChannels[memberChannel].lastXValueSent;
 
 				// If there's been no actual change, don't send anything
@@ -1138,12 +1139,12 @@ void MIDIInstrument::polyphonicExpressionEventPostArpeggiator(int32_t value32, i
 			}
 		}
 
-		switch (expressionDimension) {
+		switch (whichExpressionDimension) {
 		case 0: { // X
 			int32_t value14 = (value32 >> 18);
 			mpeOutputMemberChannels[memberChannel].lastXValueSent = value14;
 			int32_t value14Unsigned = value14 + 8192;
-			midiEngine.sendPitchBend(this, memberChannel, value14Unsigned, channel);
+			midiEngine.sendPitchBend(this, memberChannel, value14Unsigned & 127, value14Unsigned >> 7, channel);
 			break;
 		}
 
@@ -1166,7 +1167,7 @@ void MIDIInstrument::polyphonicExpressionEventPostArpeggiator(int32_t value32, i
 	}
 }
 
-void MIDIInstrument::combineMPEtoMono(int32_t value32, int32_t expressionDimension) {
+void MIDIInstrument::combineMPEtoMono(int32_t value32, int32_t whichExpressionDimension) {
 
 	ParamManager* paramManager = getParamManager(NULL);
 	if (paramManager) {
@@ -1190,7 +1191,7 @@ void MIDIInstrument::combineMPEtoMono(int32_t value32, int32_t expressionDimensi
 
 			numNotesFound++;
 
-			int32_t value = lookingAtArpNote->mpeValues[expressionDimension];
+			int32_t value = lookingAtArpNote->mpeValues[whichExpressionDimension];
 			mpeValuesSum += value;
 			mpeValuesMax = std::max(mpeValuesMax, value);
 		}
@@ -1198,7 +1199,7 @@ void MIDIInstrument::combineMPEtoMono(int32_t value32, int32_t expressionDimensi
 		// If there in fact are multiple notes sharing the channel, to combine...
 		if (numNotesFound >= 1) {
 			int32_t averageValue16;
-			if (expressionDimension == 0) {
+			if (whichExpressionDimension == 0) {
 				averageValue16 = mpeValuesSum / numNotesFound;
 			}
 			else {
@@ -1207,16 +1208,16 @@ void MIDIInstrument::combineMPEtoMono(int32_t value32, int32_t expressionDimensi
 
 			value32 = averageValue16 << 16;
 		}
-		if (expressionDimension == 0) {
+		if (whichExpressionDimension == 0) {
 			// this can be bigger than 2^31
 			float fbend = value32 * ratio;
 			// casting down will truncate
 			value32 = (int32_t)fbend;
 		}
 		// if it's changed, we need to update the outputs
-		if (value32 != lastCombinedPolyExpression[expressionDimension]) {
-			lastCombinedPolyExpression[expressionDimension] = value32;
-			sendMonophonicExpressionEvent(expressionDimension);
+		if (value32 != lastCombinedPolyExpression[whichExpressionDimension]) {
+			lastCombinedPolyExpression[whichExpressionDimension] = value32;
+			sendMonophonicExpressionEvent(whichExpressionDimension);
 		}
 	}
 }
@@ -1256,11 +1257,11 @@ std::string_view MIDIInstrument::getNameFromCC(int32_t cc) {
 		return std::string_view{};
 	}
 
-	auto it = labels.find(cc);
+	MIDILabel* midiLabel = midiLabelCollection.labels.getLabelFromCC(cc);
 
-	// found
-	if (it != labels.end()) {
-		return it->second;
+	if (midiLabel != nullptr) {
+		// found
+		return std::string_view(midiLabel->name.get());
 	}
 
 	// not found
@@ -1269,6 +1270,6 @@ std::string_view MIDIInstrument::getNameFromCC(int32_t cc) {
 
 void MIDIInstrument::setNameForCC(int32_t cc, std::string_view name) {
 	if (cc >= 0 && cc < kNumRealCCNumbers) {
-		labels[cc] = name;
+		midiLabelCollection.labels.setOrCreateLabelForCC(cc, name.data());
 	}
 }

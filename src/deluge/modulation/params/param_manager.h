@@ -200,7 +200,7 @@ public:
 	bool mightContainAutomation();
 
 #if ALPHA_OR_BETA_VERSION
-	ParamManagerForTimeline* toForTimeline() override;
+	ParamManagerForTimeline* toForTimeline();
 #endif
 
 	int32_t ticksTilNextEvent;

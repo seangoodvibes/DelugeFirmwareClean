@@ -16,7 +16,6 @@
  */
 
 #include "model/sample/sample_recorder.h"
-#include "definitions.h"
 #include "definitions_cxx.hpp"
 #include "drivers/pic/pic.h"
 #include "gui/ui/browser/sample_browser.h"
@@ -30,10 +29,7 @@
 #include "processing/stem_export/stem_export.h"
 #include "storage/audio/audio_file_manager.h"
 #include "storage/cluster/cluster.h"
-#include "util/exceptions.h"
-#include "util/fixedpoint.h"
 #include "util/functions.h"
-#include <algorithm>
 #include <new>
 
 extern "C" {
@@ -78,7 +74,7 @@ void SampleRecorder::detachSample() {
 			}
 			cluster->numReasonsHeldBySampleRecorder--;
 
-			audioFileManager.removeReasonFromCluster(*cluster, "E257");
+			audioFileManager.removeReasonFromCluster(cluster, "E257");
 		}
 	}
 
@@ -101,7 +97,7 @@ void SampleRecorder::detachSample() {
 		}
 		cluster->numReasonsHeldBySampleRecorder--;
 
-		audioFileManager.removeReasonFromCluster(*cluster, "E249");
+		audioFileManager.removeReasonFromCluster(cluster, "E249");
 		firstUnwrittenClusterIndex++;
 	}
 
@@ -112,6 +108,9 @@ Error SampleRecorder::setup(int32_t newNumChannels, AudioInputChannel newMode, b
                             bool shouldRecordExtraMargins, AudioRecordingFolder newFolderID, int32_t buttonPressLatency,
                             Output* outputRecordingFrom_) {
 
+	if (!audioFileManager.ensureEnoughMemoryForOneMoreAudioFile()) {
+		return Error::INSUFFICIENT_RAM;
+	}
 	outputRecordingFrom = outputRecordingFrom_;
 	keepingReasonsForFirstClusters = newKeepingReasons;
 	recordingExtraMargins = shouldRecordExtraMargins;
@@ -229,7 +228,7 @@ gotError:
 	recordMin = 2147483647;
 
 	writePos = currentRecordCluster->data;
-	clusterEndPos = &currentRecordCluster->data[Cluster::size];
+	clusterEndPos = &currentRecordCluster->data[audioFileManager.clusterSize];
 
 	numSamplesBeenRunning = 0;
 	numSamplesCaptured = 0;
@@ -345,7 +344,7 @@ Error SampleRecorder::cardRoutine() {
 	if (status == RecorderStatus::ABORTED) {
 
 aborted:
-		if (sample != nullptr) { // This might get called multiple times, so check we haven't already detached it.
+		if (sample) { // This might get called multiple times, so check we haven't already detached it.
 
 			// Note: if this abort() is due to a song-swap (loading a different song),
 			// then samples is about to be searched for temp ones to delete, and we'll need to have deleted it here
@@ -364,10 +363,10 @@ aborted:
 #endif
 
 			if (haveAddedSampleToArray) { // We only add it to the array when the file is created.
-				audioFileManager.releaseFile(*sample);
+				audioFileManager.deleteUnusedAudioFileFromMemoryIndexUnknown(sample);
 			}
 
-			sample = nullptr; // So we don't try to detach it again when we're destructed
+			sample = NULL; // So we don't try to detach it again when we're destructed
 		}
 
 		// Delete the file if one was created
@@ -446,7 +445,7 @@ aborted:
 				else {
 					name = inputChannelToString(mode);
 				}
-				error = audioFileManager.getUnusedAudioRecordingFilePath(filePath, &tempFilePathForRecording, folderID,
+				error = audioFileManager.getUnusedAudioRecordingFilePath(&filePath, &tempFilePathForRecording, folderID,
 				                                                         &audioFileNumber, name, &currentSong->name);
 			}
 			if (status == RecorderStatus::ABORTED) {
@@ -485,14 +484,9 @@ aborted:
 			sample->filePath.set(&filePath);                                 // Can't fail!
 			sample->tempFilePathForRecording.set(&tempFilePathForRecording); // Can't fail!
 
-			try {
-				audioFileManager.sampleFiles[&sample->filePath] = sample;
-			} catch (deluge::exception e) {
-				if (e == deluge::exception::BAD_ALLOC) {
-					error = Error::INSUFFICIENT_RAM;
-					goto gotError;
-				}
-				freezeWithError("EXSR");
+			error = audioFileManager.audioFiles.insertElement(sample);
+			if (error != Error::NONE) {
+				goto gotError;
 			}
 
 			haveAddedSampleToArray = true;
@@ -574,7 +568,7 @@ Error SampleRecorder::writeOneCompletedCluster() {
 	                              // called, and we need to be counting this cluster as "written", as in too late for it
 	                              // to be modified (by writing a final length to it)
 
-	Error error = writeCluster(writingClusterIndex, Cluster::size);
+	Error error = writeCluster(writingClusterIndex, audioFileManager.clusterSize);
 
 	// We no longer have a reason to require this Cluster to be kept in memory
 	if (!keepingReasonsForFirstClusters || writingClusterIndex >= kNumClustersLoadedAhead) {
@@ -588,7 +582,7 @@ Error SampleRecorder::writeOneCompletedCluster() {
 		}
 		cluster->numReasonsHeldBySampleRecorder--;
 
-		audioFileManager.removeReasonFromCluster(*cluster, "E015");
+		audioFileManager.removeReasonFromCluster(cluster, "E015");
 	}
 
 	// If there was an error, we can only return now after removing that reason, because we'd already incremented
@@ -650,10 +644,10 @@ Error SampleRecorder::finalizeRecordedFile() {
 			}
 			currentRecordCluster->numReasonsHeldBySampleRecorder--;
 
-			audioFileManager.removeReasonFromCluster(*currentRecordCluster, "E047");
+			audioFileManager.removeReasonFromCluster(currentRecordCluster, "E047");
 		}
-		currentRecordClusterIndex++;    // We've finished with that cluster
-		currentRecordCluster = nullptr; // But currentRecordClusterIndex now refers to a cluster that'll never exist
+		currentRecordClusterIndex++; // We've finished with that cluster
+		currentRecordCluster = NULL; // But currentRecordClusterIndex now refers to a cluster that'll never exist
 	}
 
 	uint32_t idealFileSizeBeforeAction = sample->audioDataStartPosBytes + sample->audioDataLengthBytes;
@@ -775,7 +769,7 @@ Error SampleRecorder::finalizeRecordedFile() {
 				}
 				cluster->numReasonsHeldBySampleRecorder--;
 
-				audioFileManager.removeReasonFromCluster(*cluster, "E026");
+				audioFileManager.removeReasonFromCluster(cluster, "E026");
 			}
 		}
 	}
@@ -838,12 +832,12 @@ Error SampleRecorder::createNextCluster() {
 
 	currentRecordClusterIndex++; // Mark record-cluster we were on as finished
 
-	currentRecordCluster = nullptr; // Note that we haven't yet created our next record-cluster - we'll do that below
-	                                // if no error first; and if there is an error and we don't create one, this has to
-	                                // remain NULL to indicate that we never created one
+	currentRecordCluster = NULL; // Note that we haven't yet created our next record-cluster - we'll do that below
+	                             // if no error first; and if there is an error and we don't create one, this has to
+	                             // remain NULL to indicate that we never created one
 
 	// If this new cluster would actually put us past the 4GB limit...
-	if (currentRecordClusterIndex >= (1 << (MAX_FILE_SIZE_MAGNITUDE - Cluster::size_magnitude))) {
+	if (currentRecordClusterIndex >= (1 << (MAX_FILE_SIZE_MAGNITUDE - audioFileManager.clusterSizeMagnitude))) {
 
 		// See if we actually already had any bytes to write into that new cluster we can't have...
 		int32_t bytesTilClusterEnd = (uint32_t)clusterEndPos - (uint32_t)writePos;
@@ -880,7 +874,7 @@ Error SampleRecorder::createNextCluster() {
 	currentRecordCluster->numReasonsHeldBySampleRecorder++;
 
 	// Copy those extra bytes from the end of the old record cluster to the start of the new cluster
-	memcpy(currentRecordCluster->data, &oldRecordCluster->data[Cluster::size],
+	memcpy(currentRecordCluster->data, &oldRecordCluster->data[audioFileManager.clusterSize],
 	       5); // 5 is the max number of bytes we could have overshot
 
 	int32_t bytesOvershot = (uint32_t)writePos - (uint32_t)clusterEndPos;
@@ -889,7 +883,7 @@ Error SampleRecorder::createNextCluster() {
 	    true; // I think this is ok - mark it as loaded even though we're yet to record into it
 
 	writePos = (char*)&currentRecordCluster->data[bytesOvershot];
-	clusterEndPos = (char*)&currentRecordCluster->data[Cluster::size];
+	clusterEndPos = (char*)&currentRecordCluster->data[audioFileManager.clusterSize];
 
 	return Error::NONE;
 }
@@ -908,10 +902,14 @@ void SampleRecorder::finishCapturing() {
 
 // Only call this after checking that status < RecorderStatus::FINISHED_CAPTURING_BUT_STILL_WRITING
 // Watch out - this could be called during SD writing - including during cardRoutine() for this class!
-void SampleRecorder::feedAudio(std::span<StereoSample> input, bool applyGain, uint8_t gainToApply) {
-	int32_t numSamples = input.size();
+void SampleRecorder::feedAudio(int32_t* __restrict__ inputAddress, int32_t numSamples, bool applyGain,
+                               uint8_t gainToApply) {
+
 	do {
-		int32_t numSamplesThisCycle = input.size();
+		int32_t numSamplesThisCycle = numSamples;
+		if (ALPHA_OR_BETA_VERSION && numSamplesThisCycle <= 0) {
+			FREEZE_WITH_ERROR("cccc");
+		}
 
 		// If haven't actually started recording yet cos we're compensating for lag...
 		if (numSamplesBeenRunning < (uint32_t)numSamplesToRunBeforeBeginningCapturing) {
@@ -960,8 +958,7 @@ doFinishCapturing:
 
 			if (bytesTilClusterEnd <= bytesWeWantToWrite - bytesPerSample) {
 				int32_t samplesTilClusterEnd =
-				    (static_cast<uint16_t>(bytesTilClusterEnd - 1) / static_cast<uint8_t>(bytesPerSample))
-				    + 1; // Rounds up
+				    (uint16_t)(bytesTilClusterEnd - 1) / (uint8_t)bytesPerSample + 1; // Rounds up
 				numSamplesThisCycle = std::min(numSamplesThisCycle, samplesTilClusterEnd);
 			}
 
@@ -969,32 +966,56 @@ doFinishCapturing:
 				FREEZE_WITH_ERROR("aaaa");
 			}
 
-			std::byte* __restrict__ writePosNow = reinterpret_cast<std::byte*>(writePos);
-			// Balanced input. For this, we skip a bunch of stat-grabbing, cos we know this is just for AudioClips.
+			int32_t* beginInputNow = inputAddress;
+			int32_t* endInputNow = inputAddress + (numSamplesThisCycle << NUM_MONO_INPUT_CHANNELS_MAGNITUDE);
+
+			char* __restrict__ writePosNow = writePos;
+
+			// Balanced input. For this, we skip a bunch of stat-grabbing, cos we knob this is just for AudioClips.
 			// We also know that applyGain is false - that's just for the MIX option
 			if (mode == AudioInputChannel::BALANCED) {
-				for (StereoSample sample : input.first(numSamplesThisCycle)) {
-					q31_t rxBalanced = (sample.l / 2) - (sample.r / 2);
 
-					// Copy the last 24 bits (lower 3 bytes) to writePosNow
-					writePosNow = std::copy_n(&reinterpret_cast<std::byte*>(&rxBalanced)[1], 3, writePosNow);
-				}
+				do {
+					int32_t rxL = *inputAddress;
+					int32_t rxR = *(inputAddress + 1);
+					int32_t rxBalanced = (rxL >> 1) - (rxR >> 1);
+
+					char* __restrict__ readPos = (char*)&rxBalanced + 1;
+					*(writePosNow++) = *(readPos++);
+					*(writePosNow++) = *(readPos++);
+					*(writePosNow++) = *(readPos++);
+
+					inputAddress += NUM_MONO_INPUT_CHANNELS;
+				} while (inputAddress < endInputNow);
 			}
 
 			// Or, all other, non-balanced input types
 			else {
-				for (auto [rxL, rxR] : input.first(numSamplesThisCycle)) {
+				do {
+					int32_t rxL = *inputAddress;
 					if (applyGain) {
 						rxL = lshiftAndSaturateUnknown(rxL, gainToApply);
 					}
 
-					// Copy the last 24 bits (lower 3 bytes) to writePosNow
-					writePosNow = std::copy_n(&reinterpret_cast<std::byte*>(&rxL)[1], 3, writePosNow);
+					char* __restrict__ readPos = (char*)&rxL + 1;
+					*(writePosNow++) = *(readPos++);
+					*(writePosNow++) = *(readPos++);
+					*(writePosNow++) = *(readPos++);
 
-					recordMax = std::max(rxL, recordMax);
-					recordMin = std::min(rxL, recordMin);
+					if (rxL > recordMax) {
+						recordMax = rxL;
+					}
+					if (rxL < recordMin) {
+						recordMin = rxL;
+					}
 
-					q31_t absL = (rxL >= 0) ? rxL : -1 - rxL;
+					int32_t absL;
+					if (rxL >= 0) {
+						absL = rxL;
+					}
+					else {
+						absL = -1 - rxL;
+					}
 					recordSumL += absL;
 
 					if (rxL < recordPeakL) {
@@ -1003,29 +1024,51 @@ doFinishCapturing:
 					else if (-rxL < recordPeakL) {
 						recordPeakL = -rxL;
 					}
-					if (rxL == std::numeric_limits<q31_t>::max() || rxL == std::numeric_limits<q31_t>::min()) {
+					if (rxL == 2147483647 || rxL == -2147483648) {
 						recordingClippedRecently = true;
 					}
 
 					// recording stereo
 					if (recordingNumChannels == 2) {
+						int32_t rxR = *(inputAddress + 1);
 						if (applyGain) {
 							rxR = lshiftAndSaturateUnknown(rxR, gainToApply);
 						}
 
-						// Copy the last 24 bits (lower 3 bytes) to writePosNow
-						writePosNow = std::copy_n(&reinterpret_cast<std::byte*>(&rxR)[1], 3, writePosNow);
+						readPos = (char*)&rxR + 1;
+						*(writePosNow++) = *(readPos++);
+						*(writePosNow++) = *(readPos++);
+						*(writePosNow++) = *(readPos++);
 
-						recordMax = std::max(rxR, recordMax);
-						recordMin = std::min(rxR, recordMin);
+						if (rxR > recordMax) {
+							recordMax = rxR;
+						}
+						if (rxR < recordMin) {
+							recordMin = rxR;
+						}
 
-						recordSumR += (rxR >= 0) ? rxR : -1 - rxR;
+						if (rxR >= 0) {
+							recordSumR += rxR;
+						}
+						else {
+							recordSumR += -1 - rxR;
+						}
 
 						int32_t lPlusR = (rxL >> 1) + (rxR >> 1);
-						recordSumLPlusR += (lPlusR >= 0) ? lPlusR : -1 - lPlusR;
+						if (lPlusR >= 0) {
+							recordSumLPlusR += lPlusR;
+						}
+						else {
+							recordSumLPlusR += -1 - lPlusR;
+						}
 
 						int32_t lMinusR = (rxL >> 1) - (rxR >> 1);
-						recordSumLMinusR += (lMinusR >= 0) ? lMinusR : -1 - lMinusR;
+						if (lMinusR >= 0) {
+							recordSumLMinusR += lMinusR;
+						}
+						else {
+							recordSumLMinusR += -1 - lMinusR;
+						}
 
 						if (rxR < recordPeakR) {
 							recordPeakR = rxR;
@@ -1033,7 +1076,7 @@ doFinishCapturing:
 						else if (-rxR < recordPeakR) {
 							recordPeakR = -rxR;
 						}
-						if (rxR == std::numeric_limits<q31_t>::max() || rxR == std::numeric_limits<q31_t>::min()) {
+						if (rxR == 2147483647 || rxR == -2147483648) {
 							recordingClippedRecently = true;
 						}
 
@@ -1044,33 +1087,33 @@ doFinishCapturing:
 							recordPeakLMinusR = -lMinusR;
 						}
 					}
-				}
+
+					inputAddress += NUM_MONO_INPUT_CHANNELS;
+				} while (inputAddress < endInputNow);
 			}
 
 			// if we're not threshold recording or we're threshold recording and detected audio
 			if (!thresholdRecording || sample->audioStartDetected) {
-				writePos = reinterpret_cast<char*>(writePosNow);
+				writePos = writePosNow;
 				numSamplesCaptured += numSamplesThisCycle;
 			}
 			// if we're threshold recording and didn't detect audio in previous cycles
 			// check if there's any audio in this cycle
 			else {
-				StereoFloatSample approxRMSLevel = envelopeFollower.calcApproxRMS(input);
+				StereoFloatSample approxRMSLevel =
+				    envelopeFollower.calcApproxRMS((StereoSample*)beginInputNow, numSamplesThisCycle);
 				if (std::max(approxRMSLevel.l, approxRMSLevel.r) > startValueThreshold) {
-					writePos = reinterpret_cast<char*>(writePosNow);
+					writePos = writePosNow;
 					numSamplesCaptured += numSamplesThisCycle;
 					sample->audioStartDetected = true;
 				}
 			}
-
-			// update our input view to exclude the chunk we just processed
-			input = input.subspan(numSamplesThisCycle);
 		}
 
 		numSamplesBeenRunning += numSamplesThisCycle;
 
 		numSamples -= numSamplesThisCycle;
-	} while (numSamples > 0);
+	} while (numSamples);
 }
 
 void SampleRecorder::endSyncedRecording(int32_t buttonLatencyForTempolessRecording) {
@@ -1172,7 +1215,7 @@ void SampleRecorder::setExtraBytesOnPreviousCluster(Cluster* currentCluster, int
 
 	// It might have since been deallocated, which is just fine. But if not...
 	if (prevCluster) {
-		memcpy(&prevCluster->data[Cluster::size], currentCluster->data, 5);
+		memcpy(&prevCluster->data[audioFileManager.clusterSize], currentCluster->data, 5);
 	}
 }
 
@@ -1192,12 +1235,13 @@ Error SampleRecorder::alterFile(MonitoringAction action, int32_t lshiftAmount, u
 	// Bug hunting - newly gotten Cluster
 	currentReadCluster->numReasonsHeldBySampleRecorder++;
 
-	int32_t numClustersBeforeAction = ((idealFileSizeBeforeAction - 1) >> Cluster::size_magnitude) + 1; // Rounds up
+	int32_t numClustersBeforeAction =
+	    ((idealFileSizeBeforeAction - 1) >> audioFileManager.clusterSizeMagnitude) + 1; // Rounds up
 	if (ALPHA_OR_BETA_VERSION && numClustersBeforeAction > sample->clusters.getNumElements()) {
 		FREEZE_WITH_ERROR("E286");
 	}
 
-	Cluster* nextReadCluster = nullptr;
+	Cluster* nextReadCluster = NULL;
 
 	if (numClustersBeforeAction >= 2) {
 		nextReadCluster = sample->clusters.getElement(1)->getCluster(
@@ -1210,7 +1254,7 @@ Error SampleRecorder::alterFile(MonitoringAction action, int32_t lshiftAmount, u
 			}
 			currentReadCluster->numReasonsHeldBySampleRecorder--;
 
-			audioFileManager.removeReasonFromCluster(*currentReadCluster, "E017");
+			audioFileManager.removeReasonFromCluster(currentReadCluster, "E017");
 			return Error::SD_CARD;
 		}
 
@@ -1249,9 +1293,9 @@ Error SampleRecorder::alterFile(MonitoringAction action, int32_t lshiftAmount, u
 	char* readPos = &currentReadCluster->data[sample->audioDataStartPosBytes];
 	char* writePos = &currentWriteCluster->data[sample->audioDataStartPosBytes];
 
-	uint32_t bytesFinalCluster = idealFileSizeBeforeAction & (Cluster::size - 1);
+	uint32_t bytesFinalCluster = idealFileSizeBeforeAction & (audioFileManager.clusterSize - 1);
 	if (bytesFinalCluster == 0) {
-		bytesFinalCluster = Cluster::size;
+		bytesFinalCluster = audioFileManager.clusterSize;
 	}
 
 	uint32_t count = 0;
@@ -1293,7 +1337,7 @@ Error SampleRecorder::alterFile(MonitoringAction action, int32_t lshiftAmount, u
 
 		// If need to advance write-head past the end of a cluster, then we'll write that current cluster to disk
 		// and carry on
-		int32_t writeOvershot = (uint32_t)writePos - (uint32_t)&currentWriteCluster->data[Cluster::size];
+		int32_t writeOvershot = (uint32_t)writePos - (uint32_t)&currentWriteCluster->data[audioFileManager.clusterSize];
 		if (writeOvershot >= 0) {
 
 			// If reached very end of file, break
@@ -1316,12 +1360,13 @@ Error SampleRecorder::alterFile(MonitoringAction action, int32_t lshiftAmount, u
 			}
 
 			// Write the Cluster we just finished processing to card
-			DRESULT result = disk_write(0, (BYTE*)currentWriteCluster->data, sdAddress, Cluster::size >> 9);
+			DRESULT result =
+			    disk_write(0, (BYTE*)currentWriteCluster->data, sdAddress, audioFileManager.clusterSize >> 9);
 
 			// Grab any overshot / extra bytes from the end of the Cluster we just finished...
 			uint8_t extraBytes[5]; // 5 is the max number of bytes we could have overshot
 			if (writeOvershot) {
-				memcpy(extraBytes, &currentWriteCluster->data[Cluster::size], writeOvershot);
+				memcpy(extraBytes, &currentWriteCluster->data[audioFileManager.clusterSize], writeOvershot);
 			}
 
 			// And from the Cluster we just finished, give the Cluster *before that* the extra bytes from its start
@@ -1335,8 +1380,8 @@ Error SampleRecorder::alterFile(MonitoringAction action, int32_t lshiftAmount, u
 			}
 			currentWriteCluster->numReasonsHeldBySampleRecorder--;
 
-			audioFileManager.removeReasonFromCluster(*currentWriteCluster, "E023");
-			currentWriteCluster = nullptr;
+			audioFileManager.removeReasonFromCluster(currentWriteCluster, "E023");
+			currentWriteCluster = NULL;
 
 			// If write operation failed, now's the time to get out
 			if (result) {
@@ -1349,7 +1394,7 @@ writeFailed:
 				}
 				currentReadCluster->numReasonsHeldBySampleRecorder--;
 
-				audioFileManager.removeReasonFromCluster(*currentReadCluster, "E024");
+				audioFileManager.removeReasonFromCluster(currentReadCluster, "E024");
 
 				if (nextReadCluster) {
 					// Some bug-hunting
@@ -1358,7 +1403,7 @@ writeFailed:
 					}
 					nextReadCluster->numReasonsHeldBySampleRecorder--;
 
-					audioFileManager.removeReasonFromCluster(*nextReadCluster, "E025");
+					audioFileManager.removeReasonFromCluster(nextReadCluster, "E025");
 				}
 				return Error::SD_CARD;
 			}
@@ -1399,11 +1444,11 @@ writeFailed:
 		}
 
 		// Advance read-head. We read one Cluster ahead, so we can access its "extra bytes"
-		if (readPos >= &currentReadCluster->data[Cluster::size]) {
+		if (readPos >= &currentReadCluster->data[audioFileManager.clusterSize]) {
 
 			D_PRINTLN("read advance");
 
-			int32_t overshot = (uint32_t)readPos - (uint32_t)&currentReadCluster->data[Cluster::size];
+			int32_t overshot = (uint32_t)readPos - (uint32_t)&currentReadCluster->data[audioFileManager.clusterSize];
 
 			// Some bug-hunting
 			if (!currentReadCluster->numReasonsHeldBySampleRecorder) {
@@ -1411,7 +1456,7 @@ writeFailed:
 			}
 			currentReadCluster->numReasonsHeldBySampleRecorder--;
 
-			audioFileManager.removeReasonFromCluster(*currentReadCluster, "E020");
+			audioFileManager.removeReasonFromCluster(currentReadCluster, "E020");
 			currentReadClusterIndex++;
 			currentReadCluster = nextReadCluster;
 
@@ -1430,7 +1475,7 @@ writeFailed:
 					}
 					currentReadCluster->numReasonsHeldBySampleRecorder--;
 
-					audioFileManager.removeReasonFromCluster(*currentReadCluster, "E021");
+					audioFileManager.removeReasonFromCluster(currentReadCluster, "E021");
 
 					// Some bug-hunting
 					if (!currentWriteCluster->numReasonsHeldBySampleRecorder) {
@@ -1438,8 +1483,8 @@ writeFailed:
 					}
 					currentWriteCluster->numReasonsHeldBySampleRecorder--;
 
-					audioFileManager.removeReasonFromCluster(*currentWriteCluster, "E022");
-					currentWriteCluster = nullptr;
+					audioFileManager.removeReasonFromCluster(currentWriteCluster, "E022");
+					currentWriteCluster = NULL;
 					return Error::SD_CARD;
 				}
 
@@ -1447,7 +1492,7 @@ writeFailed:
 				nextReadCluster->numReasonsHeldBySampleRecorder++;
 			}
 			else { // Not sure these are strictly necessary...
-				nextReadCluster = nullptr;
+				nextReadCluster = NULL;
 			}
 
 			readPos = &currentReadCluster->data[overshot];
@@ -1462,7 +1507,7 @@ writeFailed:
 	}
 	currentReadCluster->numReasonsHeldBySampleRecorder--;
 
-	audioFileManager.removeReasonFromCluster(*currentReadCluster, "E018");
+	audioFileManager.removeReasonFromCluster(currentReadCluster, "E018");
 	// We know that finishedAlteringFile must be NULL
 
 	currentWriteCluster->loaded = true;
@@ -1475,7 +1520,7 @@ writeFailed:
 		setExtraBytesOnPreviousCluster(currentWriteCluster, currentWriteClusterIndex);
 
 		uint32_t numSectorsToWrite = ((bytesToWriteFinalCluster - 1) >> 9) + 1;
-		if (numSectorsToWrite > (Cluster::size >> 9)) {
+		if (numSectorsToWrite > (audioFileManager.clusterSize >> 9)) {
 			FREEZE_WITH_ERROR("E239");
 		}
 
@@ -1497,8 +1542,8 @@ writeFailed:
 		}
 		currentWriteCluster->numReasonsHeldBySampleRecorder--;
 
-		audioFileManager.removeReasonFromCluster(*currentWriteCluster, "E019");
-		currentWriteCluster = nullptr;
+		audioFileManager.removeReasonFromCluster(currentWriteCluster, "E019");
+		currentWriteCluster = NULL;
 
 		// If writing disk failed, above, we've now removed that "reason", so we can get out
 		if (result) {
@@ -1533,8 +1578,8 @@ writeFailed:
 		}
 		currentWriteCluster->numReasonsHeldBySampleRecorder--;
 
-		audioFileManager.removeReasonFromCluster(*currentWriteCluster, "E238");
-		currentWriteCluster = nullptr;
+		audioFileManager.removeReasonFromCluster(currentWriteCluster, "E238");
+		currentWriteCluster = NULL;
 	}
 
 	return Error::NONE;
@@ -1545,7 +1590,7 @@ Error SampleRecorder::truncateFileDownToSize(uint32_t newFileSize) {
 
 	// Update the Sample object to indicate the correct size. Do this before we risk errors below
 
-	uint64_t numClustersAfterAction = ((newFileSize - 1) >> Cluster::size_magnitude) + 1;
+	uint64_t numClustersAfterAction = ((newFileSize - 1) >> audioFileManager.clusterSizeMagnitude) + 1;
 
 	int32_t numToDelete = sample->clusters.getNumElements() - numClustersAfterAction;
 	if (numToDelete > 0) {

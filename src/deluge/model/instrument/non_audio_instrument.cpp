@@ -17,7 +17,6 @@
 
 #include "model/instrument/non_audio_instrument.h"
 #include "definitions_cxx.hpp"
-#include "dsp/stereo_sample.h"
 #include "model/clip/instrument_clip.h"
 #include "model/model_stack.h"
 #include "modulation/arpeggiator.h"
@@ -27,9 +26,10 @@
 #include "util/functions.h"
 #include <cstring>
 
-void NonAudioInstrument::renderOutput(ModelStack* modelStack, std::span<StereoSample> output, int32_t* reverbBuffer,
-                                      int32_t reverbAmountAdjust, int32_t sideChainHitPending,
-                                      bool shouldLimitDelayFeedback, bool isClipActive) {
+void NonAudioInstrument::renderOutput(ModelStack* modelStack, StereoSample* startPos, StereoSample* endPos,
+                                      int32_t numSamples, int32_t* reverbBuffer, int32_t reverbAmountAdjust,
+                                      int32_t sideChainHitPending, bool shouldLimitDelayFeedback, bool isClipActive) {
+
 	// MIDI / CV arpeggiator
 	if (activeClip) {
 		InstrumentClip* activeInstrumentClip = (InstrumentClip*)activeClip;
@@ -42,7 +42,7 @@ void NonAudioInstrument::renderOutput(ModelStack* modelStack, std::span<StereoSa
 
 			ArpReturnInstruction instruction;
 
-			arpeggiator.render(&activeInstrumentClip->arpSettings, &instruction, output.size(), gateThreshold,
+			arpeggiator.render(&activeInstrumentClip->arpSettings, &instruction, numSamples, gateThreshold,
 			                   phaseIncrement);
 
 			for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
@@ -78,7 +78,7 @@ void NonAudioInstrument::sendNote(ModelStackWithThreeMainThings* modelStack, boo
                                   int16_t const* mpeValues, int32_t fromMIDIChannel, uint8_t velocity,
                                   uint32_t sampleSyncLength, int32_t ticksLate, uint32_t samplesLate) {
 
-	ArpeggiatorSettings* arpSettings = nullptr;
+	ArpeggiatorSettings* arpSettings = NULL;
 	if (activeClip) {
 		arpSettings = &((InstrumentClip*)activeClip)->arpSettings;
 	}
@@ -135,7 +135,7 @@ void NonAudioInstrument::sendNote(ModelStackWithThreeMainThings* modelStack, boo
 }
 
 // Inherit / overrides from both MelodicInstrument and ModControllable
-void NonAudioInstrument::polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t expressionDimension,
+void NonAudioInstrument::polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t whichExpressionDimension,
                                                                   int32_t channelOrNoteNumber,
                                                                   MIDICharacteristic whichCharacteristic) {
 	int32_t n;
@@ -162,7 +162,7 @@ lookAtArpNote:
 			// note-on-post-arp. I realise this is potentially frequent writing when it's only going to be read
 			// occasionally, but since we're already this far (the Instrument being notified), it's hardly any extra
 			// work.
-			arpNote->mpeValues[expressionDimension] = newValue >> 16;
+			arpNote->mpeValues[whichExpressionDimension] = newValue >> 16;
 
 			// Send this even if arp is on and this note isn't currently sounding: its release might still be
 			for (int32_t i = 0; i < ARP_MAX_INSTRUCTION_NOTES; i++) {
@@ -170,8 +170,8 @@ lookAtArpNote:
 				    || arpNote->outputMemberChannel[i] == MIDI_CHANNEL_NONE) {
 					break;
 				}
-				polyphonicExpressionEventPostArpeggiator(newValue, arpNote->noteCodeOnPostArp[i], expressionDimension,
-				                                         arpNote, i);
+				polyphonicExpressionEventPostArpeggiator(newValue, arpNote->noteCodeOnPostArp[i],
+				                                         whichExpressionDimension, arpNote, i);
 			}
 		}
 	}
@@ -224,7 +224,7 @@ ParamManager* NonAudioInstrument::getParamManager(Song* song) {
 		return &activeClip->paramManager;
 	}
 	else {
-		return nullptr;
+		return NULL;
 	}
 }
 

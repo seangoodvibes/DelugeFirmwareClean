@@ -38,10 +38,15 @@ class FileItem;
 class NumericLayerScrollingText;
 class Song;
 
-// FIXME: std::expected<std::pair<bool, FileItem*>, Error>
 struct PresetNavigationResult {
 	FileItem* fileItem;
+	Error error;
 	bool loadedFromFile;
+};
+
+// FIXME: This is literally a std::expected and should be such.
+struct ReturnOfConfirmPresetOrNextUnlaunchedOne {
+	FileItem* fileItem;
 	Error error;
 };
 
@@ -86,7 +91,7 @@ public:
 	static void deleteSomeFileItems(int32_t startAt, int32_t stopAt);
 	static void deleteFolderAndDuplicateItems(Availability instrumentAvailabilityRequirement = Availability::ANY);
 	Error getUnusedSlot(OutputType outputType, String* newName, char const* thingName);
-	bool opened() override;
+	bool opened();
 	void cullSomeFileItems();
 	bool checkFP();
 
@@ -113,14 +118,14 @@ protected:
 	Error goUpOneDirectoryLevel();
 	virtual Error arrivedInNewFolder(int32_t direction, char const* filenameToStartAt = nullptr,
 	                                 char const* defaultDir = nullptr);
-	bool predictExtendedText() override;
+	bool predictExtendedText();
 	void goIntoDeleteFileContextMenu();
 	ActionResult mainButtonAction(bool on);
 	virtual void exitAction();
 	virtual ActionResult backButtonAction();
 	virtual void folderContentsReady(int32_t entryDirection) {}
 	virtual void currentFileChanged(int32_t movementDirection) {}
-	void displayText(bool blinkImmediately = false) override;
+	void displayText(bool blinkImmediately = false);
 	static Slot getSlot(char const* displayName);
 	Error readFileItemsFromFolderAndMemory(Song* song, OutputType outputType, char const* filePrefixHere,
 	                                       char const* filenameToStartAt, char const* defaultDirToAlsoTry,

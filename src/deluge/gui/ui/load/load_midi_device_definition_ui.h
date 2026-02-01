@@ -1,5 +1,5 @@
 /*
- * Copyright © 2018-2023 Synthstrom Audible Limited
+ * Copyright (c) 2024 Sean Ditny
  *
  * This file is part of The Synthstrom Audible Deluge Firmware.
  *
@@ -25,19 +25,19 @@ class LoadMidiDeviceDefinitionUI final : public LoadUI {
 public:
 	LoadMidiDeviceDefinitionUI() = default;
 
-	bool getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) override;
-	bool opened() override;
+	bool getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows);
+	bool opened();
 
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
-	ActionResult padAction(int32_t x, int32_t y, int32_t velocity) override;
+	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine);
+	ActionResult padAction(int32_t x, int32_t y, int32_t velocity);
 
-	bool renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth] = nullptr,
-	                    uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth] = nullptr, bool drawUndefinedArea = true,
+	bool renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth] = NULL,
+	                    uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth] = NULL, bool drawUndefinedArea = true,
 	                    int32_t navSys = -1) {
 		return true;
 	}
 	bool renderSidebar(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
-	                   uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth]) override {
+	                   uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth]) {
 		return true;
 	}
 
@@ -47,8 +47,8 @@ public:
 	UIType getUIType() override { return UIType::LOAD_MIDI_DEVICE_DEFINITION; }
 
 protected:
-	void folderContentsReady(int32_t entryDirection) override;
-	void enterKeyPress() override;
+	void folderContentsReady(int32_t entryDirection);
+	void enterKeyPress();
 
 private:
 	Error setupForLoadingMidiDeviceDefinition();

@@ -44,8 +44,7 @@ class SampleControls;
 class ModControllableAudio;
 class ModelStackWithThreeMainThings;
 class AudioFileHolder;
-class MIDICable;
-
+class MIDIDevice;
 namespace deluge::gui::menu_item {
 class Submenu;
 class HorizontalMenu;
@@ -55,10 +54,10 @@ enum class RangeEdit : uint8_t;
 class SoundEditor final : public UI {
 public:
 	SoundEditor();
-	bool opened() override;
-	void focusRegained() override;
+	bool opened();
+	void focusRegained();
 	void displayOrLanguageChanged() final;
-	bool getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) override;
+	bool getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows);
 	Sound* currentSound;
 	bool allowsNoteTails;
 	ModControllableAudio* currentModControllable;
@@ -71,16 +70,16 @@ public:
 	SampleControls* currentSampleControls;
 	VoicePriority* currentPriority;
 	int16_t currentMultiRangeIndex;
-	MIDICable* currentMIDICable;
+	MIDIDevice* currentMIDIDevice;
 	deluge::gui::menu_item::RangeEdit editingRangeEdge;
 
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
-	ActionResult padAction(int32_t x, int32_t y, int32_t velocity) override;
-	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine) override;
-	void modEncoderAction(int32_t whichModEncoder, int32_t offset) override;
-	void modEncoderButtonAction(uint8_t whichModEncoder, bool on) override;
-	ActionResult horizontalEncoderAction(int32_t offset) override;
-	void scrollFinished() override;
+	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine);
+	ActionResult padAction(int32_t x, int32_t y, int32_t velocity);
+	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine);
+	void modEncoderAction(int32_t whichModEncoder, int32_t offset);
+	void modEncoderButtonAction(uint8_t whichModEncoder, bool on);
+	ActionResult horizontalEncoderAction(int32_t offset);
+	void scrollFinished();
 	bool editingKit();
 	bool editingKitAffectEntire();
 	bool editingKitRow();
@@ -114,10 +113,10 @@ public:
 	bool secondLayerShortcutsToggled;
 	bool secondLayerModSourceShortcutsToggled;
 
-	bool programChangeReceived(MIDICable& cable, uint8_t channel, uint8_t program) { return false; }
-	bool midiCCReceived(MIDICable& cable, uint8_t channel, uint8_t ccNumber, uint8_t value);
-	bool pitchBendReceived(MIDICable& cable, uint8_t channel, uint8_t data1, uint8_t data2);
-	void selectEncoderAction(int8_t offset) override;
+	bool programChangeReceived(MIDIDevice* fromDevice, uint8_t channel, uint8_t program) { return false; }
+	bool midiCCReceived(MIDIDevice* fromDevice, uint8_t channel, uint8_t ccNumber, uint8_t value);
+	bool pitchBendReceived(MIDIDevice* fromDevice, uint8_t channel, uint8_t data1, uint8_t data2);
+	void selectEncoderAction(int8_t offset);
 	bool canSeeViewUnderneath() override { return true; }
 	bool setup(Clip* clip = nullptr, const MenuItem* item = nullptr, int32_t sourceIndex = 0);
 	void enterOrUpdateSoundEditor(bool on);
@@ -134,8 +133,8 @@ public:
 	void exitCompletely();
 	void goUpOneLevel();
 	void enterSubmenu(MenuItem* newItem);
-	bool pcReceivedForMidiLearn(MIDICable& cable, int32_t channel, int32_t program) override;
-	bool noteOnReceivedForMidiLearn(MIDICable& cable, int32_t channel, int32_t note, int32_t velocity) override;
+	bool pcReceivedForMidiLearn(MIDIDevice* fromDevice, int32_t channel, int32_t program);
+	bool noteOnReceivedForMidiLearn(MIDIDevice* fromDevice, int32_t channel, int32_t note, int32_t velocity);
 	void markInstrumentAsEdited();
 	bool editingCVOrMIDIClip();
 	bool editingNonAudioDrumRow();
@@ -154,7 +153,7 @@ public:
 	AudioFileHolder* getCurrentAudioFileHolder();
 	void mpeZonesPotentiallyUpdated();
 
-	void renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) override;
+	void renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas);
 
 	// ui
 	UIType getUIType() override { return UIType::SOUND_EDITOR; }

@@ -294,7 +294,7 @@ SECTIONS
         PROVIDE(__sdram_data_end = .);
 	} > SDRAM
 
-    .sdram_rodata :AT(ADDR(.heap) + SIZEOF(.sdram_text) + SIZEOF(.sdram_data))
+	.sdram_rodata :AT(ADDR(.heap) + SIZEOF(.sdram_text) + SIZEOF(.sdram_data))
     {
         . = ALIGN(0x4);
         PROVIDE(__sdram_rodata_start = .);

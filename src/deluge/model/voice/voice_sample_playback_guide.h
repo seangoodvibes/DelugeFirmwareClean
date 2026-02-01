@@ -28,16 +28,14 @@ class SampleCache;
 class VoiceSamplePlaybackGuide final : public SamplePlaybackGuide {
 public:
 	VoiceSamplePlaybackGuide();
-	void setupPlaybackBounds(bool reversed) override;
+	void setupPlaybackBounds(bool reversed);
 	bool shouldObeyLoopEndPointNow();
-	int32_t getBytePosToStartPlayback(bool justLooped) override;
-	int32_t getBytePosToEndOrLoopPlayback() override;
-	LoopType getLoopingType(const Source& source) const;
+	int32_t getBytePosToStartPlayback(bool justLooped);
+	int32_t getBytePosToEndOrLoopPlayback();
+	LoopType getLoopingType(Source* source);
 
-	[[nodiscard]] uint32_t getLoopStartPlaybackAtByte() const override { return loopStartPlaybackAtByte; }
-	[[nodiscard]] uint32_t getLoopEndPlaybackAtByte() const override {
-		return loopEndPlaybackAtByte ? loopEndPlaybackAtByte : endPlaybackAtByte;
-	}
+	uint32_t getLoopStartPlaybackAtByte() { return loopStartPlaybackAtByte; }
+	uint32_t getLoopEndPlaybackAtByte() { return loopEndPlaybackAtByte ? loopEndPlaybackAtByte : endPlaybackAtByte; }
 
 	uint32_t loopStartPlaybackAtByte; // If no loop-start point defined, this will be the same as startPlaybackAtByte,
 	                                  // so it can just be referred to when looping happens

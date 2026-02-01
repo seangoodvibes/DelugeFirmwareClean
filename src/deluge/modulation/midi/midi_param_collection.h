@@ -39,37 +39,37 @@ public:
 	void setPlayPos(uint32_t pos, ModelStackWithParamCollection* modelStack, bool reversed) override;
 	void playbackHasEnded(ModelStackWithParamCollection* modelStack) override {}
 	void generateRepeats(ModelStackWithParamCollection* modelStack, uint32_t oldLength, uint32_t newLength,
-	                     bool shouldPingpong) override;
+	                     bool shouldPingpong);
 	void appendParamCollection(ModelStackWithParamCollection* modelStack,
 	                           ModelStackWithParamCollection* otherModelStack, int32_t oldLength,
-	                           int32_t reverseThisRepeatWithLength, bool pingpongingGenerally) override;
+	                           int32_t reverseThisRepeatWithLength, bool pingpongingGenerally);
 	void trimToLength(uint32_t newLength, ModelStackWithParamCollection* modelStack, Action* action,
-	                  bool maySetupPatching) override;
-	void shiftHorizontally(ModelStackWithParamCollection* modelStack, int32_t amount, int32_t effectiveLength) override;
+	                  bool maySetupPatching);
+	void shiftHorizontally(ModelStackWithParamCollection* modelStack, int32_t amount, int32_t effectiveLength);
 	void processCurrentPos(ModelStackWithParamCollection* modelStack, int32_t ticksSkipped, bool reversed,
-	                       bool didPingpong, bool mayInterpolate) override;
-	void remotelySwapParamState(AutoParamState* state, ModelStackWithParamId* modelStack) override;
-	void deleteAllAutomation(Action* action, ModelStackWithParamCollection* modelStack) override;
+	                       bool didPingpong, bool mayInterpolate);
+	void remotelySwapParamState(AutoParamState* state, ModelStackWithParamId* modelStack);
+	void deleteAllAutomation(Action* action, ModelStackWithParamCollection* modelStack);
 	Error makeInterpolatedCCsGoodAgain(int32_t clipLength);
-	void grabValuesFromPos(uint32_t pos, ModelStackWithParamCollection* modelStack) override;
+	void grabValuesFromPos(uint32_t pos, ModelStackWithParamCollection* modelStack);
 	void nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop, Action* action,
 	                                     ModelStackWithParamCollection* modelStack) override;
 	ModelStackWithAutoParam* getAutoParamFromId(ModelStackWithParamId* modelStack, bool allowCreation = true) override;
 	static int32_t autoparamValueToCC(int32_t newValue);
 
 	void cloneFrom(ParamCollection* otherParamSet, bool copyAutomation);
-	void beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength) override;
+	void beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength);
 	void sendMIDI(MIDISource source, int32_t channel, int32_t cc, int32_t newValue, int32_t midiOutputFilter);
 	void notifyParamModifiedInSomeWay(ModelStackWithAutoParam const* modelStack, int32_t oldValue,
-	                                  bool automationChanged, bool automatedBefore, bool automatedNow) override;
-	bool mayParamInterpolate(int32_t paramId) override;
-	int32_t knobPosToParamValue(int32_t knobPos, ModelStackWithAutoParam* modelStack) override;
-	void notifyPingpongOccurred(ModelStackWithParamCollection* modelStack) override;
+	                                  bool automationChanged, bool automatedBefore, bool automatedNow);
+	bool mayParamInterpolate(int32_t paramId);
+	int32_t knobPosToParamValue(int32_t knobPos, ModelStackWithAutoParam* modelStack);
+	void notifyPingpongOccurred(ModelStackWithParamCollection* modelStack);
 
 	void writeToFile(Serializer& writer);
 	int32_t moveAutomationToDifferentCC(int32_t oldCC, int32_t newCC, ModelStackWithParamCollection* modelStack);
 
-	deluge::modulation::params::Kind getParamKind() override { return deluge::modulation::params::Kind::MIDI; }
+	deluge::modulation::params::Kind getParamKind() { return deluge::modulation::params::Kind::MIDI; }
 
 	MIDIParamVector params;
 

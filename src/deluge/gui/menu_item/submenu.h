@@ -47,9 +47,9 @@ public:
 	void unlearnAction() final;
 	bool usesAffectEntire() override;
 	bool allowsLearnMode() final;
-	void learnKnob(MIDICable* cable, int32_t whichKnob, int32_t modKnobMode, int32_t midiChannel) final;
-	void learnProgramChange(MIDICable& cable, int32_t channel, int32_t programNumber) override;
-	bool learnNoteOn(MIDICable& cable, int32_t channel, int32_t noteCode) final;
+	void learnKnob(MIDIDevice* fromDevice, int32_t whichKnob, int32_t modKnobMode, int32_t midiChannel) final;
+	void learnProgramChange(MIDIDevice* fromDevice, int32_t channel, int32_t programNumber) override;
+	bool learnNoteOn(MIDIDevice* fromDevice, int32_t channel, int32_t noteCode) final;
 	virtual RenderingStyle renderingStyle() const { return RenderingStyle::VERTICAL; };
 	void renderInHorizontalMenu(const SlotPosition& slot) override;
 	void drawPixelsForOled() override;

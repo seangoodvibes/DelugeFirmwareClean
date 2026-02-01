@@ -36,17 +36,16 @@ class KeyboardScreen final : public RootUI, public InstrumentClipMinder {
 public:
 	KeyboardScreen();
 
-	ActionResult padAction(int32_t x, int32_t y, int32_t velocity) override;
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
-	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine) override;
-	ActionResult horizontalEncoderAction(int32_t offset) override;
-	void selectEncoderAction(int8_t offset) override;
+	ActionResult padAction(int32_t x, int32_t y, int32_t velocity);
+	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine);
+	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine);
+	ActionResult horizontalEncoderAction(int32_t offset);
+	void selectEncoderAction(int8_t offset);
 
 	bool renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
-	                    uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth],
-	                    bool drawUndefinedArea = false) override;
+	                    uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], bool drawUndefinedArea = false);
 	bool renderSidebar(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
-	                   uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth]) override;
+	                   uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth]);
 
 	void flashDefaultRootNote();
 	void openedInBackground();
@@ -61,11 +60,13 @@ public:
 
 	// ui
 	UIType getUIType() override { return UIType::KEYBOARD_SCREEN; }
+	UIType getUIContextType() override { return UIType::INSTRUMENT_CLIP; }
+	UIModControllableContext getUIModControllableContext() override { return UIModControllableContext::CLIP; }
 	void checkNewInstrument(Instrument* newInstrument);
 
 private:
-	bool opened() override;
-	void focusRegained() override;
+	bool opened();
+	void focusRegained();
 	void displayOrLanguageChanged() final;
 
 	void evaluateActiveNotes();
@@ -73,10 +74,10 @@ private:
 
 	void noteOff(ModelStack& modelStack, Instrument& activeInstrument, bool clipIsActiveOnInstrument, int32_t note);
 
-	ClipMinder* toClipMinder() override { return this; }
+	ClipMinder* toClipMinder() { return this; }
 	void setLedStates();
-	void graphicsRoutine() override;
-	bool getAffectEntire() override;
+	void graphicsRoutine();
+	bool getAffectEntire();
 
 	void unscrolledPadAudition(int32_t velocity, int32_t note, bool shiftButtonDown);
 

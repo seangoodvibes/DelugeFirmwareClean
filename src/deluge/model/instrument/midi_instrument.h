@@ -19,7 +19,7 @@
 
 #include "definitions_cxx.hpp"
 #include "model/instrument/non_audio_instrument.h"
-#include "util/containers.h"
+#include "modulation/midi/label/midi_label_collection.h"
 #include <array>
 #include <string_view>
 
@@ -38,13 +38,13 @@ class MIDIInstrument final : public NonAudioInstrument {
 public:
 	MIDIInstrument();
 
-	void ccReceivedFromInputMIDIChannel(int32_t cc, int32_t value, ModelStackWithTimelineCounter* modelStack) override;
+	void ccReceivedFromInputMIDIChannel(int32_t cc, int32_t value, ModelStackWithTimelineCounter* modelStack);
 
 	void allNotesOff();
 
-	bool setActiveClip(ModelStackWithTimelineCounter* modelStack, PgmChangeSend maySendMIDIPGMs) override;
-	bool writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Song* song) override;
-	bool readTagFromFile(Deserializer& reader, char const* tagName) override;
+	bool setActiveClip(ModelStackWithTimelineCounter* modelStack, PgmChangeSend maySendMIDIPGMs);
+	bool writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Song* song);
+	bool readTagFromFile(Deserializer& reader, char const* tagName);
 	Error readModKnobAssignmentsFromFile(int32_t readAutomationUpToPos,
 	                                     ParamManagerForTimeline* paramManager = nullptr);
 
@@ -64,7 +64,7 @@ public:
 	String deviceDefinitionFileName;
 	bool loadDeviceDefinitionFile = false;
 
-	void sendMIDIPGM() override;
+	void sendMIDIPGM();
 
 	void sendNoteToInternal(bool on, int32_t note, uint8_t velocity, uint8_t channel);
 
@@ -74,20 +74,20 @@ public:
 	Error moveAutomationToDifferentCC(int32_t oldCC, int32_t newCC, ModelStackWithThreeMainThings* modelStack);
 	int32_t moveAutomationToDifferentCC(int32_t offset, int32_t whichModEncoder, int32_t modKnobMode,
 	                                    ModelStackWithThreeMainThings* modelStack);
-	void offerReceivedNote(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDICable& cable, bool on,
-	                       int32_t channel, int32_t note, int32_t velocity, bool shouldRecordNotes,
-	                       bool* doingMidiThru) override;
+	void offerReceivedNote(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDIDevice* fromDevice,
+	                       bool on, int32_t channel, int32_t note, int32_t velocity, bool shouldRecordNotes,
+	                       bool* doingMidiThru);
 
 	// ModControllable implementation
-	bool modEncoderButtonAction(uint8_t whichModEncoder, bool on, ModelStackWithThreeMainThings* modelStack) override;
-	void modButtonAction(uint8_t whichModButton, bool on, ParamManagerForTimeline* paramManager) override;
+	bool modEncoderButtonAction(uint8_t whichModEncoder, bool on, ModelStackWithThreeMainThings* modelStack);
+	void modButtonAction(uint8_t whichModButton, bool on, ParamManagerForTimeline* paramManager);
 	ModelStackWithAutoParam* getParamFromModEncoder(int32_t whichModEncoder, ModelStackWithThreeMainThings* modelStack,
-	                                                bool allowCreation = true) override;
-	uint8_t* getModKnobMode() override { return &modKnobMode; }
+	                                                bool allowCreation = true);
+	uint8_t* getModKnobMode() { return &modKnobMode; }
 
-	int32_t getKnobPosForNonExistentParam(int32_t whichModEncoder, ModelStackWithAutoParam* modelStack) override;
+	int32_t getKnobPosForNonExistentParam(int32_t whichModEncoder, ModelStackWithAutoParam* modelStack);
 	ModelStackWithAutoParam* getParamToControlFromInputMIDIChannel(int32_t cc,
-	                                                               ModelStackWithThreeMainThings* modelStack) override;
+	                                                               ModelStackWithThreeMainThings* modelStack);
 	bool doesAutomationExistOnMIDIParam(ModelStackWithThreeMainThings* modelStack, int32_t cc);
 	int32_t getOutputMasterChannel();
 
@@ -115,15 +115,13 @@ public:
 	// Numbers 0 to 15 can all be an MPE member depending on configuration
 	MPEOutputMemberChannel mpeOutputMemberChannels[16];
 
-	char const* getXMLTag() override { return "midi"; }
-	char const* getSlotXMLTag() override {
-		return sendsToMPE() ? "zone" : sendsToInternal() ? "internalDest" : "channel";
-	}
-	char const* getSubSlotXMLTag() override { return "suffix"; }
+	char const* getXMLTag() { return "midi"; }
+	char const* getSlotXMLTag() { return sendsToMPE() ? "zone" : sendsToInternal() ? "internalDest" : "channel"; }
+	char const* getSubSlotXMLTag() { return "suffix"; }
 
 	ModelStackWithAutoParam* getModelStackWithParam(ModelStackWithTimelineCounter* modelStack, Clip* clip,
 	                                                int32_t paramID, deluge::modulation::params::Kind paramKind,
-	                                                bool affectEntire, bool useMenuStack) override;
+	                                                bool affectEntire, bool useMenuStack);
 
 	bool valueChangedEnoughToMatter(int32_t old_value, int32_t new_value, deluge::modulation::params::Kind kind,
 	                                uint32_t paramID) override {
@@ -140,18 +138,18 @@ public:
 
 protected:
 	void polyphonicExpressionEventPostArpeggiator(int32_t newValue, int32_t noteCodeAfterArpeggiation,
-	                                              int32_t expressionDimension, ArpNote* arpNote,
+	                                              int32_t whichExpressionDimension, ArpNote* arpNote,
 	                                              int32_t noteIndex) override;
 	void noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, int32_t noteIndex) override;
 	void noteOffPostArp(int32_t noteCodePostArp, int32_t oldMIDIChannel, int32_t velocity, int32_t noteIndex) override;
-	void monophonicExpressionEvent(int32_t newValue, int32_t expressionDimension) override;
+	void monophonicExpressionEvent(int32_t newValue, int32_t whichExpressionDimension) override;
 
 private:
-	void sendMonophonicExpressionEvent(int32_t expressionDimension);
-	void combineMPEtoMono(int32_t value32, int32_t expressionDimension);
+	void sendMonophonicExpressionEvent(int32_t whichExpressionDimension);
+	void combineMPEtoMono(int32_t value32, int32_t whichExpressionDimension);
 	void outputAllMPEValuesOnMemberChannel(int16_t const* mpeValuesToUse, int32_t outputMemberChannel);
 	Error readMIDIParamFromFile(Deserializer& reader, int32_t readAutomationUpToPos,
 	                            MIDIParamCollection* midiParamCollection, int8_t* getCC = nullptr);
 
-	deluge::fast_map<uint8_t, std::string> labels;
+	MIDILabelCollection midiLabelCollection;
 };

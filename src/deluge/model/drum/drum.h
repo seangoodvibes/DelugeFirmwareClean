@@ -19,19 +19,19 @@
 
 #include "definitions_cxx.hpp"
 #include "io/midi/learned_midi.h"
-#include "model/voiced.h"
 #include "modulation/arpeggiator.h"
 #include <cstdint>
 
-class Clip;
 class Kit;
-class ModControllable;
-class ModelStackWithSoundFlags;
-class ModelStackWithThreeMainThings;
-class ModelStackWithTimelineCounter;
-class ParamManager;
 class ParamManagerForTimeline;
 class Song;
+class ModControllable;
+class Clip;
+class ModelStackWithThreeMainThings;
+class ModelStackWithSoundFlags;
+class ModelStackWithTimelineCounter;
+class MIDIDevice;
+class ParamManager;
 
 /*
  * Kits are made up of multiple Drums. Even when they are not drum sounds, the class is called Drum, for better or
@@ -41,10 +41,10 @@ class Song;
  * Types of Drum are MIDIDrum, GateDrum, and SoundDrum (most often a sample).
  */
 
-class Drum : public virtual Voiced {
+class Drum {
 public:
 	Drum(DrumType newType);
-	~Drum() override = default;
+	virtual ~Drum() = default;
 
 	Kit* kit;
 
@@ -70,8 +70,13 @@ public:
 	                    int32_t fromMIDIChannel = MIDI_CHANNEL_NONE, uint32_t sampleSyncLength = 0,
 	                    int32_t ticksLate = 0, uint32_t samplesLate = 0) = 0;
 	virtual void noteOff(ModelStackWithThreeMainThings* modelStack, int32_t velocity = kDefaultLiftValue) = 0;
+	virtual bool allowNoteTails(ModelStackWithSoundFlags* modelStack, bool disregardSampleLoop = false) = 0;
+	virtual bool anyNoteIsOn() = 0;
+	virtual bool hasAnyVoices() = 0;
+	virtual void unassignAllVoices() = 0;
 
 	virtual Error loadAllSamples(bool mayActuallyReadFiles) { return Error::NONE; }
+	virtual void prepareForHibernation() {}
 	virtual void prepareDrumToHaveNoActiveClip() {}
 
 	virtual void writeToFile(Serializer& writer, bool savingSong, ParamManager* paramManager) = 0;
@@ -84,9 +89,9 @@ public:
 	bool readDrumTagFromFile(Deserializer& reader, char const* tagName);
 	void recordNoteOnEarly(int32_t velocity, bool noteTailsAllowed);
 	void expressionEventPossiblyToRecord(ModelStackWithTimelineCounter* modelStack, int16_t newValue,
-	                                     int32_t expressionDimension, int32_t level);
-	virtual void expressionEvent(int32_t newValue, int32_t expressionDimension) {}
+	                                     int32_t whichExpressionimension, int32_t level);
+	virtual void expressionEvent(int32_t newValue, int32_t whichExpressionimension) {}
 	void getCombinedExpressionInputs(int16_t* combined);
 
-	virtual ModControllable* toModControllable() { return nullptr; }
+	virtual ModControllable* toModControllable() { return NULL; }
 };

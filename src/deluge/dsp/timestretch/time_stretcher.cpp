@@ -17,7 +17,6 @@
 
 #include "dsp/timestretch/time_stretcher.h"
 #include "definitions_cxx.hpp"
-#include "deluge/model/sample/sample_low_level_reader.h"
 #include "io/debug/log.h"
 #include "memory/memory_allocator_interface.h"
 #include "model/sample/sample.h"
@@ -45,11 +44,11 @@ bool TimeStretcher::init(Sample* sample, VoiceSample* voiceSample, SamplePlaybac
 	// D_PRINTLN("TimeStretcher::init");
 
 	for (int32_t l = 0; l < kNumClustersLoadedAhead; l++) {
-		clustersForPercLookahead[l] = nullptr;
+		clustersForPercLookahead[l] = NULL;
 	}
 
 	for (int32_t l = 0; l < 2; l++) {
-		percCacheClustersNearby[l] = nullptr;
+		percCacheClustersNearby[l] = NULL;
 	}
 
 	playHeadStillActive[PLAY_HEAD_OLDER] = true;
@@ -57,7 +56,7 @@ bool TimeStretcher::init(Sample* sample, VoiceSample* voiceSample, SamplePlaybac
 
 	samplePosBig = newSamplePosBig;
 
-	buffer = nullptr;
+	buffer = NULL;
 
 	numTimesMissedHop = 0;
 
@@ -80,7 +79,7 @@ bool TimeStretcher::init(Sample* sample, VoiceSample* voiceSample, SamplePlaybac
 	else
 #endif
 	{
-		olderPartReader = SampleLowLevelReader(*voiceSample, fudgingNumSamplesTilLoop); // Steals reasons if fudging
+		olderPartReader.cloneFrom(voiceSample, fudgingNumSamplesTilLoop); // Steals reasons if fudging
 		olderHeadReadingFromBuffer = false;
 	}
 
@@ -179,8 +178,8 @@ void TimeStretcher::beenUnassigned() {
 void TimeStretcher::unassignAllReasonsForPercLookahead() {
 	for (int32_t l = 0; l < kNumClustersLoadedAhead; l++) {
 		if (clustersForPercLookahead[l]) {
-			audioFileManager.removeReasonFromCluster(*clustersForPercLookahead[l], "E130");
-			clustersForPercLookahead[l] = nullptr;
+			audioFileManager.removeReasonFromCluster(clustersForPercLookahead[l], "E130");
+			clustersForPercLookahead[l] = NULL;
 		}
 	}
 }
@@ -188,8 +187,8 @@ void TimeStretcher::unassignAllReasonsForPercLookahead() {
 void TimeStretcher::unassignAllReasonsForPercCacheClusters() {
 	for (int32_t l = 0; l < 2; l++) {
 		if (percCacheClustersNearby[l]) {
-			audioFileManager.removeReasonFromCluster(*percCacheClustersNearby[l], "E132");
-			percCacheClustersNearby[l] = nullptr;
+			audioFileManager.removeReasonFromCluster(percCacheClustersNearby[l], "E132");
+			percCacheClustersNearby[l] = NULL;
 		}
 	}
 }
@@ -282,7 +281,7 @@ bool TimeStretcher::hopEnd(SamplePlaybackGuide* guide, VoiceSample* voiceSample,
 
 	olderHeadReadingFromBuffer = false;
 	oldHeadBytePos = voiceSample->getPlayByteLowLevel(sample, guide, true);
-	olderPartReader = SampleLowLevelReader(*voiceSample, true); // Steals all reasons from the VoiceSample
+	olderPartReader.cloneFrom(voiceSample, true); // Steals all reasons from the VoiceSample
 	playHeadStillActive[PLAY_HEAD_OLDER] = playHeadStillActive[PLAY_HEAD_NEWER];
 	playHeadStillActive[PLAY_HEAD_NEWER] = true;
 	hasLoopedBackIntoPreMargin = false; // Might get set to true below
@@ -714,17 +713,18 @@ startSearch:
 					goto searchNextDirection;
 				}
 
-				int32_t whichCluster = readByte[i] >> Cluster::size_magnitude;
+				int32_t whichCluster = readByte[i] >> audioFileManager.clusterSizeMagnitude;
 				Cluster* cluster = sample->clusters.getElement(whichCluster)->cluster;
 				if (!cluster || !cluster->loaded) {
 					goto skipSearch;
 				}
 
-				int32_t bytePosWithinCluster = readByte[i] & (Cluster::size - 1);
+				int32_t bytePosWithinCluster = readByte[i] & (audioFileManager.clusterSize - 1);
 
-				int32_t bytesLeftThisCluster = (searchDirection == -1)
-				                                   ? (bytePosWithinCluster + bytesPerSample)
-				                                   : (Cluster::size - bytePosWithinCluster + bytesPerSample - 1);
+				int32_t bytesLeftThisCluster =
+				    (searchDirection == -1)
+				        ? (bytePosWithinCluster + bytesPerSample)
+				        : (audioFileManager.clusterSize - bytePosWithinCluster + bytesPerSample - 1);
 
 				int32_t bytesWeMayRead = std::min(bytesTilWaveformEnd, bytesLeftThisCluster);
 
@@ -931,7 +931,7 @@ optForDirectReading:
 
 			D_PRINTLN("setupNewPlayHead failed. Sticking with old");
 
-			*voiceSample = SampleLowLevelReader(olderPartReader, true); // Steals all reasons back
+			voiceSample->cloneFrom(&olderPartReader, true); // Steals all reasons back
 			playHeadStillActive[PLAY_HEAD_NEWER] = playHeadStillActive[PLAY_HEAD_OLDER];
 			playHeadStillActive[PLAY_HEAD_OLDER] = false;
 
@@ -954,7 +954,7 @@ optForDirectReading:
 	if (buffer && !olderHeadReadingFromBuffer) { // olderHeadReadingFromBuffer will always be false - we set it above,
 		                                         // at the start
 		delugeDealloc(buffer);
-		buffer = nullptr;
+		buffer = NULL;
 		D_PRINTLN("abandoning buffer!!!!!!!!!!!!!!!!");
 	}
 
@@ -1045,7 +1045,7 @@ void TimeStretcher::reassessWhetherToBeFillingBuffer(int32_t phaseIncrement, int
 
 bool TimeStretcher::allocateBuffer(int32_t numChannels) {
 	buffer = (int32_t*)allocMaxSpeed(TimeStretch::kBufferSize * sizeof(int32_t) * numChannels);
-	return (buffer != nullptr);
+	return (buffer != NULL);
 }
 
 void TimeStretcher::readFromBuffer(int32_t* __restrict__ oscBufferPos, int32_t numSamples, int32_t numChannels,
@@ -1096,11 +1096,11 @@ void TimeStretcher::rememberPercCacheCluster(Cluster* cluster) {
 		return;
 	}
 
-	cluster->addReason();
+	audioFileManager.addReasonToCluster(cluster);
 
 	if (percCacheClustersNearby[0]) {
-		// Steven G got this on V3.1.5, Feb 2021!
-		audioFileManager.removeReasonFromCluster(*percCacheClustersNearby[0], "E133");
+		audioFileManager.removeReasonFromCluster(percCacheClustersNearby[0],
+		                                         "E133"); // Steven G got this on V3.1.5, Feb 2021!
 	}
 	percCacheClustersNearby[0] = percCacheClustersNearby[1];
 
@@ -1111,7 +1111,7 @@ void TimeStretcher::rememberPercCacheCluster(Cluster* cluster) {
 // going to need in the next little while, to reserve it and hopefully make sure it's loaded and in memory when we need
 // it.
 void TimeStretcher::updateClustersForPercLookahead(Sample* sample, uint32_t sourceBytePos, int32_t playDirection) {
-	int32_t clusterIndex = sourceBytePos >> Cluster::size_magnitude;
+	int32_t clusterIndex = sourceBytePos >> audioFileManager.clusterSizeMagnitude;
 
 	if (!clustersForPercLookahead[0] || clustersForPercLookahead[0]->clusterIndex != clusterIndex) {
 		unassignAllReasonsForPercLookahead();
@@ -1146,8 +1146,8 @@ void TimeStretcher::setupCrossfadeFromCache(SampleCache* cache, int32_t cacheByt
 		return;
 	}
 
-	int32_t cachedClusterIndex = cacheBytePos >> Cluster::size_magnitude;
-	int32_t bytePosWithinCluster = cacheBytePos & (Cluster::size - 1);
+	int32_t cachedClusterIndex = cacheBytePos >> audioFileManager.clusterSizeMagnitude;
+	int32_t bytePosWithinCluster = cacheBytePos & (audioFileManager.clusterSize - 1);
 
 	Cluster* cacheCluster = cache->getCluster(cachedClusterIndex);
 	if (ALPHA_OR_BETA_VERSION && !cacheCluster) { // If it got stolen - but we should have already detected this above
@@ -1156,7 +1156,7 @@ void TimeStretcher::setupCrossfadeFromCache(SampleCache* cache, int32_t cacheByt
 	int32_t* __restrict__ readPos = (int32_t*)&cacheCluster->data[bytePosWithinCluster - 4 + kCacheByteDepth];
 
 	int32_t bytesTilCacheClusterEnd =
-	    Cluster::size - bytePosWithinCluster
+	    audioFileManager.clusterSize - bytePosWithinCluster
 	    + (kCacheByteDepth * numChannels - 1); // Add one-byte-less-than-a-sample to it, so it'll round up
 	if (bytesTilCacheClusterEnd <= kCacheByteDepth * numChannels) {
 		return; // TODO: allow it go to the next Cluster
@@ -1172,7 +1172,7 @@ void TimeStretcher::setupCrossfadeFromCache(SampleCache* cache, int32_t cacheByt
 	// If we're really unlucky, allocating the buffer may have stolen from the cache
 	if (originalCacheWriteBytePos != cache->writeBytePos) {
 		delugeDealloc(buffer);
-		buffer = nullptr;
+		buffer = NULL;
 		return;
 	}
 

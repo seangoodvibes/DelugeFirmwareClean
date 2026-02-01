@@ -65,7 +65,7 @@ public:
 						// Drum
 						Drum* currentDrum = ((Kit*)getCurrentClip()->output)->selectedDrum;
 						if (currentDrum != nullptr) {
-							currentDrum->killAllVoices();
+							currentDrum->unassignAllVoices();
 						}
 					}
 					else if (soundEditor.editingCVOrMIDIClip()) {

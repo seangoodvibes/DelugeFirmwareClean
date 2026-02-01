@@ -65,7 +65,7 @@ public:
 		};
 
 		if (util::one_of(oldValue, needs_unassignment) || util::one_of(newValue, needs_unassignment)) {
-			soundEditor.currentSound->killAllVoices();
+			soundEditor.currentSound->unassignAllVoices();
 		}
 
 		soundEditor.currentSound->sources[sourceId_].setOscType(newValue);

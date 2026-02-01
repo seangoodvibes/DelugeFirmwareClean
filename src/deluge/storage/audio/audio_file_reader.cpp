@@ -41,19 +41,19 @@ void AudioFileReader::jumpForwardToBytePos(uint32_t newPos) {
 }
 
 uint32_t AudioFileReader::getBytePos() {
-	return byteIndexWithinCluster + currentClusterIndex * Cluster::size;
+	return byteIndexWithinCluster + currentClusterIndex * audioFileManager.clusterSize;
 }
 
 Error AudioFileReader::advanceClustersIfNecessary() {
 
-	int32_t numClustersToAdvance = byteIndexWithinCluster >> Cluster::size_magnitude;
+	int32_t numClustersToAdvance = byteIndexWithinCluster >> audioFileManager.clusterSizeMagnitude;
 
 	if (!numClustersToAdvance) {
 		return Error::NONE;
 	}
 
 	currentClusterIndex += numClustersToAdvance;
-	byteIndexWithinCluster &= Cluster::size - 1;
+	byteIndexWithinCluster &= audioFileManager.clusterSize - 1;
 
 	return readNewCluster();
 }

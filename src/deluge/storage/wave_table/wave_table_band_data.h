@@ -24,11 +24,11 @@ class WaveTable;
 
 class WaveTableBandData final : public Stealable {
 public:
-	WaveTableBandData(WaveTable* newWaveTable) : waveTable(newWaveTable) {};
+	WaveTableBandData(WaveTable* newWaveTable);
 
-	bool mayBeStolen(void* thingNotToStealFrom = nullptr) override;
-	void steal(char const* errorCode) override;
-	StealableQueue getAppropriateQueue() override;
+	bool mayBeStolen(void* thingNotToStealFrom = nullptr);
+	void steal(char const* errorCode);
+	StealableQueue getAppropriateQueue();
 
 	WaveTable* waveTable;
 };

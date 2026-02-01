@@ -24,7 +24,7 @@ class ConsequencePerformanceViewPress final : public Consequence {
 public:
 	ConsequencePerformanceViewPress(FXColumnPress fxPressBefore[kDisplayWidth],
 	                                FXColumnPress fxPressAfter[kDisplayWidth], int32_t xDisplay);
-	Error revert(TimeType time, ModelStack* modelStack) override;
+	Error revert(TimeType time, ModelStack* modelStack);
 
 	int32_t xDisplayChanged = kNoSelection;
 	FXColumnPress fxPress[2];

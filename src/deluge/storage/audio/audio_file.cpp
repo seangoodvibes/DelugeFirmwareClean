@@ -24,10 +24,7 @@
 #include "storage/audio/audio_file_manager.h"
 #include "storage/audio/audio_file_reader.h"
 #include "storage/wave_table/wave_table.h"
-#include "util/misc.h"
-#include <cstring>
-
-#include <algorithm>
+#include <string.h>
 
 #define MAX_NUM_MARKERS 8
 
@@ -49,7 +46,7 @@ Error AudioFile::loadFile(AudioFileReader* reader, bool isAiff, bool makeWaveTab
 	bool foundFmtChunk = false;  // Also applies to AIFF file's COMM chunk
 	bool fileExplicitlySpecifiesSelfAsWaveTable = false;
 	uint8_t byteDepth = 255; // 255 means no "fmt " or "COMM" chunk seen yet.
-	RawDataFormat rawDataFormat = RawDataFormat::NATIVE;
+	uint8_t rawDataFormat = RAW_DATA_FINE;
 	uint32_t audioDataStartPosBytes;
 	uint32_t audioDataLengthBytes;
 	uint32_t waveTableCycleSize = 2048;
@@ -118,7 +115,7 @@ doSetupWaveTable:
 						}
 					}
 					error = ((WaveTable*)this)
-					            ->setup(nullptr, waveTableCycleSize, audioDataStartPosBytes, audioDataLengthBytes,
+					            ->setup(NULL, waveTableCycleSize, audioDataStartPosBytes, audioDataLengthBytes,
 					                    byteDepth, rawDataFormat, (WaveTableReader*)reader);
 					if (true || error != Error::NONE) {
 						return error; // Just always return here, for now.
@@ -142,7 +139,7 @@ doSetupWaveTable:
 				uint16_t bits = header[3] >> 16;
 				switch (bits) {
 				case 8:
-					rawDataFormat = RawDataFormat::UNSIGNED_8;
+					rawDataFormat = RAW_DATA_UNSIGNED_8;
 					// No break
 				case 16:
 				case 24:
@@ -159,7 +156,7 @@ doSetupWaveTable:
 				uint16_t format = header[0];
 				if (format == WAV_FORMAT_PCM) {}
 				else if (format == WAV_FORMAT_FLOAT && byteDepth == 4) {
-					rawDataFormat = RawDataFormat::FLOAT;
+					rawDataFormat = RAW_DATA_FLOAT;
 				}
 				else {
 					return Error::FILE_UNSUPPORTED;
@@ -335,8 +332,7 @@ doSetupWaveTable:
 				byteDepth = bits >> 3;
 
 				if (byteDepth > 1) {
-					rawDataFormat = static_cast<RawDataFormat>(util::to_underlying(RawDataFormat::ENDIANNESS_WRONG_16)
-					                                           + byteDepth - 2);
+					rawDataFormat = RAW_DATA_ENDIANNESS_WRONG_16 + byteDepth - 2;
 				}
 
 				if (type == AudioFileType::SAMPLE) {
@@ -506,6 +502,34 @@ void AudioFile::removeReason(char const* errorCode) {
 		FREEZE_WITH_ERROR("E004"); // Luc got this! And Paolo. (Must have been years ago :D)
 #endif
 		numReasonsToBeLoaded = 0; // Save it from crashing
+	}
+}
+
+bool AudioFile::mayBeStolen(void* thingNotToStealFrom) {
+
+	if (numReasonsToBeLoaded) {
+		return false;
+	}
+
+	// If we were stolen, sampleManager.audioFiles would get an entry deleted from it, and that's not allowed while it's
+	// being inserted to, which is when we'd be provided it as the thingNotToStealFrom.
+	return (thingNotToStealFrom != &audioFileManager.audioFiles);
+
+	// We don't have to worry about e.g. a Sample being stolen as we try to allocate a Cluster for it in the same way as
+	// we do with SampleCaches - because in a case like this, the Sample would have a reason and so not be stealable.
+}
+
+void AudioFile::steal(char const* errorCode) {
+	// The destructor is about to be called too, so we don't have to do too much.
+
+	int32_t i = audioFileManager.audioFiles.searchForExactObject(this);
+	if (i < 0) {
+#if ALPHA_OR_BETA_VERSION
+		display->displayPopup(errorCode); // Jensg still getting.
+#endif
+	}
+	else {
+		audioFileManager.audioFiles.removeElement(i);
 	}
 }
 

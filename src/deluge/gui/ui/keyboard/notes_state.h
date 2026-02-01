@@ -18,11 +18,11 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
-#include <array>
-#include <bitset>
+#include "util/misc.h"
 #include <climits>
 #include <cstdint>
 #include <cstring>
+#include <ranges>
 
 constexpr uint8_t kMaxNumActiveNotes = 10;
 
@@ -56,7 +56,7 @@ constexpr uint8_t kHighestKeyboardNote = kOctaveSize * 12;
 struct NotesState {
 	using NoteArray = std::array<NoteState, kMaxNumActiveNotes>;
 
-	std::bitset<kHighestKeyboardNote> states;
+	uint64_t states[util::div_ceil(size_t{kHighestKeyboardNote}, size_t{64})] = {0};
 	NoteArray notes;
 	uint8_t count = 0;
 
@@ -92,12 +92,15 @@ struct NotesState {
 			memcpy(&state.mpeValues, mpeValues, sizeof(state.mpeValues));
 		}
 
-		states[note] = true;
+		states[(note / 64)] |= (1ull << (note % 64));
 
 		return idx;
 	}
 
-	[[nodiscard]] constexpr bool noteEnabled(uint8_t note) const { return states[note]; }
+	bool noteEnabled(uint8_t note) {
+		uint64_t expectedValue = (1ull << (note % 64));
+		return (states[(note / 64)] & expectedValue) == expectedValue;
+	}
 };
 
 }; // namespace deluge::gui::ui::keyboard

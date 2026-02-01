@@ -53,9 +53,9 @@ NoteRow::NoteRow(int16_t newY) {
 	y = newY;
 	muted = false;
 	colourOffset = random(71);
-	drum = nullptr;
-	firstOldDrumName = nullptr;
-	sequenced = false;
+	drum = NULL;
+	firstOldDrumName = NULL;
+	soundingStatus = STATUS_OFF;
 	ignoreNoteOnsBefore_ = 0;
 	probabilityValue = kNumProbabilityValues;
 	iteranceValue = kDefaultIteranceValue;
@@ -83,16 +83,16 @@ void NoteRow::deleteOldDrumNames(bool shouldUpdatePointer) {
 	}
 
 	if (shouldUpdatePointer) {
-		firstOldDrumName = nullptr;
+		firstOldDrumName = NULL;
 	}
 }
 
 Error NoteRow::beenCloned(ModelStackWithNoteRow* modelStack, bool shouldFlattenReversing) {
 	// No need to clone much stuff - it's been automatically copied already as a block of memory.
 
-	firstOldDrumName = nullptr;
+	firstOldDrumName = NULL;
 	ignoreNoteOnsBefore_ = 0;
-	// sequenced = false;
+	// soundingStatus = STATUS_OFF;
 
 	int32_t effectiveLength = modelStack->getLoopLength();
 
@@ -575,8 +575,8 @@ Error NoteRow::addCorrespondingNotes(int32_t targetPos, int32_t newNotesLength, 
 	int32_t nextIndexToCopyFrom = 0;
 	int32_t nextIndexToCopyTo = 0;
 
-	Note* __restrict__ sourceNote = nullptr;
-	Note* __restrict__ destNote = nullptr;
+	Note* __restrict__ sourceNote = NULL;
+	Note* __restrict__ destNote = NULL;
 
 	// For each screen we're going to add a note on, copy all notes prior to (and including) the insertion point
 	for (int32_t screenIndex = 0; screenIndex < numScreensToAddNoteOn; screenIndex++) {
@@ -618,7 +618,7 @@ Error NoteRow::addCorrespondingNotes(int32_t targetPos, int32_t newNotesLength, 
 			}
 
 addNewNote:
-			sourceNote = nullptr; // Reset it - we now (briefly) will not have copied any notes since inserting this one
+			sourceNote = NULL; // Reset it - we now (briefly) will not have copied any notes since inserting this one
 
 			// And insert a new note at the position within this screen
 			destNote = newNotes.getElement(nextIndexToCopyTo);
@@ -903,7 +903,7 @@ Error NoteRow::clearArea(int32_t areaStart, int32_t areaWidth, ModelStackWithNot
 
 		int32_t areaBeginIndexThisScreen = searchTerms[screenIndex << 1];
 
-		Note* __restrict__ destNote = nullptr;
+		Note* __restrict__ destNote = NULL;
 
 		// Copy all notes before this one (which is to the right of the area begin).
 		while (nextIndexToCopyFrom < areaBeginIndexThisScreen) {
@@ -960,7 +960,7 @@ Error NoteRow::clearArea(int32_t areaStart, int32_t areaWidth, ModelStackWithNot
 	// Deallocate working memory - no longer needed
 	delugeDealloc(searchTerms);
 
-	Note* __restrict__ destNote = nullptr;
+	Note* __restrict__ destNote = NULL;
 
 	// Copy the final notes too - after area end on the final screen
 	while (nextIndexToCopyFrom < notes.getNumElements()) {
@@ -1399,7 +1399,7 @@ Error NoteRow::nudgeNotesAcrossAllScreens(int32_t editPos, ModelStackWithNoteRow
 
 	int32_t nextIndexToCopyFrom = 0;
 	int32_t nextIndexToCopyTo = 0;
-	Note* __restrict__ destNote = nullptr;
+	Note* __restrict__ destNote = NULL;
 
 	// Deal with wrapping right
 	if (nudgeOffset >= 0 && (numScreens - 1) * wrapEditLevel + editPos + 1 == effectiveLength) {
@@ -1427,7 +1427,7 @@ Error NoteRow::nudgeNotesAcrossAllScreens(int32_t editPos, ModelStackWithNoteRow
 				}
 			}
 
-			destNote = nullptr;  // We don't want to do anything further to this Note below like we normally would after
+			destNote = NULL;     // We don't want to do anything further to this Note below like we normally would after
 			                     // copying a nudge one
 			numSourceNotes--;    // Don't copy the last one when we get to it - we've just done it
 			nextIndexToCopyTo++; // We've now copied our first destination note
@@ -1868,13 +1868,13 @@ void NoteRow::deleteNoteByIndex(int32_t index, Action* action, int32_t noteRowId
 
 // note is usually supplied as NULL, and that means you don't get the lift-velocity
 void NoteRow::stopCurrentlyPlayingNote(ModelStackWithNoteRow* modelStack, bool actuallySoundChange, Note* note) {
-	if (!sequenced) {
+	if (soundingStatus == STATUS_OFF) {
 		return;
 	}
 	if (actuallySoundChange) {
 		playNote(false, modelStack, note);
 	}
-	sequenced = false;
+	soundingStatus = STATUS_OFF;
 }
 
 // occupancyMask now optional!
@@ -2165,7 +2165,7 @@ noFurtherNotes:
 	else {
 		bool justStoppedConstantNote = false;
 		bool alreadySearchedBackwards = false;
-		Note* thisNote = nullptr;
+		Note* thisNote = NULL;
 
 		// If user is auditioning note...
 		if (isAuditioning(modelStack)) {
@@ -2181,7 +2181,7 @@ noFurtherNotes:
 		}
 
 		// If a note is currently playing, all we can do is see if it's stopped yet.
-		if (sequenced) {
+		if (soundingStatus == STATUS_SEQUENCED_NOTE) {
 
 			if (!notes.getNumElements()) {
 stopNote:
@@ -2268,7 +2268,7 @@ stopNote:
 						}
 
 						justStoppedConstantNote = true;
-						sequenced = false;
+						soundingStatus = STATUS_OFF;
 					}
 
 					// Or normal case - just stop sounding the Note.
@@ -2280,7 +2280,7 @@ stopNote:
 		}
 
 		// Now, if no note is playing (even if that only became the case just now as one ended, above)...
-		if (!sequenced) {
+		if (soundingStatus == STATUS_OFF) {
 currentlyOff:
 			ticksTilNextNoteEvent = 2147483647; // Do it again
 
@@ -2402,7 +2402,7 @@ bool NoteRow::isAuditioning(ModelStackWithNoteRow* modelStack) {
 		return drum && drum->auditioned;
 	}
 	else {
-		return ((MelodicInstrument*)output)->notesAuditioned.contains(y);
+		return (((MelodicInstrument*)output)->notesAuditioned.searchExact(y) != -1);
 	}
 }
 
@@ -2478,7 +2478,7 @@ void NoteRow::attemptLateStartOfNextNoteToPlay(ModelStackWithNoteRow* modelStack
 	}
 	*/
 
-	Sound* sound = nullptr;
+	Sound* sound = NULL;
 	ParamManagerForTimeline* thisParamManager;
 	if (drum && drum->type == DrumType::SOUND) {
 		sound = (SoundDrum*)drum;
@@ -2505,15 +2505,7 @@ void NoteRow::attemptLateStartOfNextNoteToPlay(ModelStackWithNoteRow* modelStack
 		playNote(true, modelStack, note, swungTicksBeforeLastActionedOne, timeAgo);
 	}
 }
-/// If a note is on in a SoundInstrument and it's allowed to have tails it might be a drone
-bool NoteRow::check_for_note_still_sounding(ModelStackWithNoteRow* modelStack, SoundInstrument* output) {
-	return (output)->noteIsOn(getNoteCode(), true)
-	       && (output)->allowNoteTails(
-	           modelStack
-	               ->addOtherTwoThings(((Clip*)modelStack->getTimelineCounter())->output->toModControllable(),
-	                                   &modelStack->getTimelineCounter()->paramManager)
-	               ->addSoundFlags());
-}
+
 // Note may be NULL if it's a note-off, in which case you don't get lift-velocity
 void NoteRow::playNote(bool on, ModelStackWithNoteRow* modelStack, Note* thisNote, int32_t ticksLate,
                        uint32_t samplesLate, bool noteMightBeConstant, PendingNoteOnList* pendingNoteOnList) {
@@ -2528,7 +2520,14 @@ void NoteRow::playNote(bool on, ModelStackWithNoteRow* modelStack, Note* thisNot
 
 				// Special case for Sounds
 				if (output->type == OutputType::SYNTH) {
-					if (check_for_note_still_sounding(modelStack, static_cast<SoundInstrument*>(output))) {
+					if (((SoundInstrument*)output)->noteIsOn(getNoteCode(), true)
+					    && ((SoundInstrument*)output)
+					           ->allowNoteTails(
+					               modelStack
+					                   ->addOtherTwoThings(
+					                       ((Clip*)modelStack->getTimelineCounter())->output->toModControllable(),
+					                       &modelStack->getTimelineCounter()->paramManager)
+					                   ->addSoundFlags())) {
 						// Alright yup the note's still sounding from before - no need to do anything
 					}
 
@@ -2585,7 +2584,7 @@ storePendingNoteOn:
 			    modelStack->addOtherTwoThings(((Clip*)modelStack->getTimelineCounter())->output->toModControllable(),
 			                                  &modelStack->getTimelineCounter()->paramManager);
 			((MelodicInstrument*)output)
-			    ->sendNote(modelStackWithThreeMainThings, false, getNoteCode(), nullptr, MIDI_CHANNEL_NONE, lift);
+			    ->sendNote(modelStackWithThreeMainThings, false, getNoteCode(), NULL, MIDI_CHANNEL_NONE, lift);
 		}
 	}
 	else if (drum) {
@@ -2593,7 +2592,7 @@ storePendingNoteOn:
 		    modelStack->addOtherTwoThings(drum->toModControllable(), &paramManager);
 
 		if (on) {
-			if (noteMightBeConstant && drum->hasActiveVoices()
+			if (noteMightBeConstant && drum->hasAnyVoices()
 			    && drum->allowNoteTails(modelStackWithThreeMainThings->addSoundFlags())) {
 				// Alright yup the note's still sounding from before - no need to do anything
 				if (drum->type == DrumType::SOUND) {
@@ -2632,7 +2631,7 @@ storePendingNoteOn:
 	// And for all cases of a note-on, remember that that's what's happening, for later.
 	if (on) {
 		if (clip->allowNoteTails(modelStack)) {
-			sequenced = true;
+			soundingStatus = STATUS_SEQUENCED_NOTE;
 		}
 	}
 }
@@ -2805,8 +2804,8 @@ bool NoteRow::generateRepeats(ModelStackWithNoteRow* modelStack, uint32_t oldLoo
 
 	// Deal with single droning note case - but don't do this for samples in CUT or STRETCH mode
 	if (numNotesBefore == 1 && notes.getElement(0)->length == oldLoopLength) {
-		Sound* sound = nullptr;
-		ParamManagerForTimeline* paramManagerNow = nullptr;
+		Sound* sound = NULL;
+		ParamManagerForTimeline* paramManagerNow = NULL;
 
 		if (drum && drum->type == DrumType::SOUND) {
 			sound = (SoundDrum*)drum;
@@ -3137,7 +3136,7 @@ void NoteRow::maybeStartLateNote(ModelStackWithNoteRow* modelStack, int32_t effe
 }
 // Attempts (possibly late) start of any note at or overlapping the currentPos
 void NoteRow::resumePlayback(ModelStackWithNoteRow* modelStack, bool clipMayMakeSound) {
-	if (noteRowMayMakeSound(clipMayMakeSound) && !sequenced && !isAuditioning(modelStack)) {
+	if (noteRowMayMakeSound(clipMayMakeSound) && soundingStatus == STATUS_OFF && !isAuditioning(modelStack)) {
 
 		if (!notes.getNumElements()) {
 			return;
@@ -3171,7 +3170,7 @@ void NoteRow::silentlyResumePlayback(ModelStackWithNoteRow* modelStack) {
 	}
 
 	if (noteEnd > effectiveCurrentPos) {
-		sequenced = true;
+		soundingStatus = STATUS_SEQUENCED_NOTE;
 	}
 }
 
@@ -3745,7 +3744,7 @@ void NoteRow::setDrum(Drum* newDrum, Kit* kit, ModelStackWithNoteRow* modelStack
 	// Set drum to NULL first - it's crucial because we're about to call the following functions:
 	// - currentSong->findParamManagerForDrum() looks for NoteRows with this Drum. We don't want to be one just
 	// yet, or we'll be the one that's found
-	drum = nullptr;
+	drum = NULL;
 
 	// Grab new ParamManager from that backed up in Drum
 	if (newDrum && newDrum->type == DrumType::SOUND) {
@@ -3771,7 +3770,7 @@ void NoteRow::setDrum(Drum* newDrum, Kit* kit, ModelStackWithNoteRow* modelStack
 				if (success) {
 					trimParamManager(modelStack);
 				}
-				drum = nullptr;
+				drum = NULL;
 
 				// If there still isn't one, grab from another NoteRow
 				if (!paramManager.containsAnyMainParamCollections()) {
@@ -3809,7 +3808,7 @@ void NoteRow::setDrum(Drum* newDrum, Kit* kit, ModelStackWithNoteRow* modelStack
 		    modelStack->addOtherTwoThings(soundDrum, &paramManager);
 		drum = soundDrum;
 		soundDrum->ensureInaccessibleParamPresetValuesWithoutKnobsAreZero(modelStackWithThreeMainThings);
-		drum = nullptr; // Yup this ugliness again, sorry!
+		drum = NULL; // Yup this ugliness again, sorry!
 
 		ParamCollectionSummary* patchCablesSummary = paramManager.getPatchCableSetSummary();
 		PatchCableSet* patchCableSet = (PatchCableSet*)patchCablesSummary->paramCollection;
@@ -3832,7 +3831,7 @@ void NoteRow::setDrum(Drum* newDrum, Kit* kit, ModelStackWithNoteRow* modelStack
 		}
 
 		if (clip->isActiveOnOutput()) {
-			soundDrum->patcher.performInitialPatching(*soundDrum, paramManager);
+			soundDrum->patcher.performInitialPatching(soundDrum, &paramManager);
 		}
 	}
 
@@ -3843,14 +3842,14 @@ void NoteRow::setDrum(Drum* newDrum, Kit* kit, ModelStackWithNoteRow* modelStack
 
 		// Copy bend range, if appropriate. This logic is duplicated in View::noteOnReceivedForMidiLearn()
 		LearnedMIDI* midiInput = &drum->midiInput;
-		if (midiInput->containsSomething() && midiInput->cable) {
+		if (midiInput->containsSomething() && midiInput->device) {
 			int32_t newBendRange;
 			int32_t zone = midiInput->channelOrZone - MIDI_CHANNEL_MPE_LOWER_ZONE;
 			if (zone >= 0) { // MPE input
-				newBendRange = midiInput->cable->mpeZoneBendRanges[zone][BEND_RANGE_FINGER_LEVEL];
+				newBendRange = midiInput->device->mpeZoneBendRanges[zone][BEND_RANGE_FINGER_LEVEL];
 			}
 			else { // Regular MIDI input
-				newBendRange = midiInput->cable->inputChannels[midiInput->channelOrZone].bendRange;
+				newBendRange = midiInput->device->inputChannels[midiInput->channelOrZone].bendRange;
 			}
 
 			if (newBendRange) {
@@ -4169,8 +4168,8 @@ Error NoteRow::appendNoteRow(ModelStackWithNoteRow* thisModelStack, ModelStackWi
 
 	// Deal with single droning note case - but don't do this for samples in CUT or STRETCH mode
 	if (numToInsert == 1 && notes.getElement(0)->length == otherNoteRowLength) {
-		Sound* sound = nullptr;
-		ParamManagerForTimeline* paramManagerNow = nullptr;
+		Sound* sound = NULL;
+		ParamManagerForTimeline* paramManagerNow = NULL;
 
 		if (drum && drum->type == DrumType::SOUND) {
 			sound = (SoundDrum*)drum;
@@ -4323,7 +4322,7 @@ Error NoteRow::appendNoteRow(ModelStackWithNoteRow* thisModelStack, ModelStackWi
 void NoteRow::resumeOriginalNoteRowFromThisClone(ModelStackWithNoteRow* modelStackOriginal,
                                                  ModelStackWithNoteRow* modelStackClone) {
 
-	bool wasSounding = (!muted && sequenced);
+	bool wasSounding = (!muted && soundingStatus == STATUS_SEQUENCED_NOTE);
 
 	NoteRow* originalNoteRow =
 	    modelStackOriginal->getNoteRowAllowNull(); // It might be NULL - we'll check for that below.
@@ -4332,7 +4331,8 @@ void NoteRow::resumeOriginalNoteRowFromThisClone(ModelStackWithNoteRow* modelSta
 		originalNoteRow->silentlyResumePlayback(modelStackOriginal);
 	}
 
-	bool stillSounding = (originalNoteRow && !originalNoteRow->muted && originalNoteRow->sequenced);
+	bool stillSounding =
+	    (originalNoteRow && !originalNoteRow->muted && originalNoteRow->soundingStatus == STATUS_SEQUENCED_NOTE);
 
 	bool shouldSoundNoteOffNow = (wasSounding && !stillSounding);
 
@@ -4343,7 +4343,7 @@ void NoteRow::trimParamManager(ModelStackWithNoteRow* modelStack) {
 	ModelStackWithThreeMainThings* modelStackWithThreeMainThings =
 	    modelStack->addOtherTwoThingsAutomaticallyGivenNoteRow();
 	int32_t effectiveLength = modelStackWithThreeMainThings->getLoopLength();
-	paramManager.trimToLength(effectiveLength, modelStackWithThreeMainThings, nullptr, false);
+	paramManager.trimToLength(effectiveLength, modelStackWithThreeMainThings, NULL, false);
 }
 
 uint32_t NoteRow::getLivePos(ModelStackWithNoteRow const* modelStack) {
@@ -4441,7 +4441,7 @@ needToDoIt:
 
 // Returns whether success.
 bool NoteRow::recordPolyphonicExpressionEvent(ModelStackWithNoteRow* modelStack, int32_t newValueBig,
-                                              int32_t expressionDimension, bool forDrum) {
+                                              int32_t whichExpressionDimension, bool forDrum) {
 
 	uint32_t livePos = modelStack->getLivePos();
 	if (livePos < ignoreNoteOnsBefore_) {
@@ -4455,11 +4455,11 @@ bool NoteRow::recordPolyphonicExpressionEvent(ModelStackWithNoteRow* modelStack,
 		return false;
 	}
 
-	AutoParam* param = &mpeParams->params[expressionDimension];
+	AutoParam* param = &mpeParams->params[whichExpressionDimension];
 
 	ModelStackWithAutoParam* modelStackWithAutoParam =
 	    modelStack->addOtherTwoThingsAutomaticallyGivenNoteRow()->addParam(mpeParams, mpeParamsSummary,
-	                                                                       expressionDimension, param);
+	                                                                       whichExpressionDimension, param);
 
 	// Only if this exact TimelineCounter and NoteRow is having automation step-edited, we can set the value for
 	// just a region.
@@ -4469,7 +4469,7 @@ bool NoteRow::recordPolyphonicExpressionEvent(ModelStackWithNoteRow* modelStack,
 
 		// As well as just setting values now, InstrumentClipView keeps a record, for in case the user then
 		// releases the note, in which case we'll want the values from when they pressed hardest etc.
-		instrumentClipView.reportMPEValueForNoteEditing(expressionDimension, newValueBig);
+		instrumentClipView.reportMPEValueForNoteEditing(whichExpressionDimension, newValueBig);
 
 		// And also, set the values now, for in case they're instead gonna stop editing the note before
 		// releasing this MIDI note.

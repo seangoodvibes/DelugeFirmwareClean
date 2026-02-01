@@ -25,7 +25,7 @@ MidiKnobArray::MidiKnobArray() : ResizeableArray(sizeof(MIDIKnob)) {
 MIDIKnob* MidiKnobArray::insertKnob(int32_t i) {
 	Error error = insertAtIndex(i);
 	if (error != Error::NONE) {
-		return nullptr;
+		return NULL;
 	}
 	else {
 		void* address = getElementAddress(i);

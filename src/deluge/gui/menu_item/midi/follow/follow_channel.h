@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2014-2023 Synthstrom Audible Limited
+ * Copyright (c) 2024 Sean Ditny
  *
  * This file is part of The Synthstrom Audible Deluge Firmware.
  *
@@ -14,13 +14,14 @@
  * You should have received a copy of the GNU General Public License along with this program.
  * If not, see <https://www.gnu.org/licenses/>.
  */
+
 #pragma once
 #include "gui/menu_item/integer.h"
 #include "gui/ui/sound_editor.h"
 #include "hid/display/oled.h"
 #include "io/midi/midi_engine.h"
 
-class MIDICable;
+class MIDIDevice;
 
 namespace deluge::gui::menu_item::midi {
 class FollowChannel final : public Integer {
@@ -53,8 +54,8 @@ public:
 		yPixel += kTextSpacingY;
 
 		char const* deviceString = l10n::get(l10n::String::STRING_FOR_FOLLOW_DEVICE_UNASSIGNED);
-		if (midiInput.cable) {
-			deviceString = midiInput.cable->getDisplayName();
+		if (midiInput.device) {
+			deviceString = midiInput.device->getDisplayName();
 		}
 		canvas.drawString(deviceString, 0, yPixel, kTextSpacingX, kTextSizeYUpdated);
 		deluge::hid::display::OLED::setupSideScroller(0, deviceString, kTextSpacingX, OLED_MAIN_WIDTH_PIXELS, yPixel,
@@ -129,9 +130,9 @@ public:
 		}
 	}
 
-	bool learnNoteOn(MIDICable& cable, int32_t channel, int32_t noteCode) {
+	bool learnNoteOn(MIDIDevice* device, int32_t channel, int32_t noteCode) {
 		this->setValue(channel);
-		midiInput.cable = &cable;
+		midiInput.device = device;
 		midiInput.channelOrZone = channel;
 
 		if (soundEditor.getCurrentMenuItem() == this) {
@@ -144,9 +145,9 @@ public:
 		return true;
 	}
 
-	void learnCC(MIDICable& cable, int32_t channel, int32_t ccNumber, int32_t value) {
+	void learnCC(MIDIDevice* device, int32_t channel, int32_t ccNumber, int32_t value) {
 		this->setValue(channel);
-		midiInput.cable = &cable;
+		midiInput.device = device;
 		midiInput.channelOrZone = channel;
 
 		if (soundEditor.getCurrentMenuItem() == this) {

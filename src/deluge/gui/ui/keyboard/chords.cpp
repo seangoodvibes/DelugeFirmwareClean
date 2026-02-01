@@ -284,28 +284,28 @@ PLACE_SDRAM_DATA const Chord kMinor6 = {"-6",
                                             {ROOT, MIN3, P5, MAJ6, NONE, NONE, NONE},
                                         }};
 
-PLACE_SDRAM_DATA const std::array<const Chord, 10> majorChords = {kMajor, kM7,  k6,    k2,    k69,
-                                                                  kM9,    kM13, kSus4, kSus2, kM13Sharp11};
+PLACE_SDRAM_DATA const std::array<Chord, 10> majorChords = {kMajor, kM7,  k6,    k2,    k69,
+                                                            kM9,    kM13, kSus4, kSus2, kM13Sharp11};
 
-PLACE_SDRAM_DATA const std::array<const Chord, 10> minorChords = {
+PLACE_SDRAM_DATA const std::array<Chord, 10> minorChords = {
     kMinor, kMinor7, kMinor4, kMinor11, kMinor6, kMinor2, kEmptyChord, kEmptyChord, kEmptyChord, kEmptyChord,
 };
 
-PLACE_SDRAM_DATA const std::array<const Chord, 10> dominantChords = {
+PLACE_SDRAM_DATA const std::array<Chord, 10> dominantChords = {
     kMajor, k7, k69, k9, k7Sus4, k7Sus2, k11, k13, kEmptyChord, kEmptyChord,
 };
 
-PLACE_SDRAM_DATA const std::array<const Chord, 10> diminishedChords = {
+PLACE_SDRAM_DATA const std::array<Chord, 10> diminishedChords = {
     kDim,        kMinor7b5,   kMinor7b5b9, kEmptyChord, kEmptyChord,
     kEmptyChord, kEmptyChord, kEmptyChord, kEmptyChord, kEmptyChord,
 };
 
-PLACE_SDRAM_DATA const std::array<const Chord, 10> augmentedChords = {
+PLACE_SDRAM_DATA const std::array<Chord, 10> augmentedChords = {
     kAug,        kEmptyChord, kEmptyChord, kEmptyChord, kEmptyChord,
     kEmptyChord, kEmptyChord, kEmptyChord, kEmptyChord, kEmptyChord,
 };
 
-PLACE_SDRAM_DATA const std::array<const Chord, 10> otherChords = {
+PLACE_SDRAM_DATA const std::array<Chord, 10> otherChords = {
     kSus2,       kSus4,       kEmptyChord, kEmptyChord, kEmptyChord,
     kEmptyChord, kEmptyChord, kEmptyChord, kEmptyChord, kEmptyChord,
 };

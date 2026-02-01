@@ -19,8 +19,8 @@
 #include "memory/general_memory_allocator.h"
 
 CopiedNoteRow::CopiedNoteRow() {
-	next = nullptr;
-	notes = nullptr;
+	next = NULL;
+	notes = NULL;
 }
 
 CopiedNoteRow::~CopiedNoteRow() {

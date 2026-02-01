@@ -21,12 +21,8 @@
 #include "definitions_cxx.hpp"
 #include "dsp/compressor/rms_feedback.h"
 #include "dsp/envelope_follower/absolute_value.h"
-#include "memory/fast_allocator.h"
-#include "memory/object_pool.h"
 #include "model/output.h"
-#include "util/containers.h"
 #include <cstdint>
-#include <memory>
 
 extern "C" {
 #include "fatfs/ff.h"
@@ -134,9 +130,6 @@ class Reverb;
 #define DO_AUDIO_LOG 0
 
 namespace AudioEngine {
-using VoicePool = deluge::memory::ObjectPool<Voice, deluge::memory::fast_allocator>;
-using VoiceSamplePool = deluge::memory::ObjectPool<VoiceSample, deluge::memory::fast_allocator>;
-using TimeStretcherPool = deluge::memory::ObjectPool<TimeStretcher, deluge::memory::fast_allocator>;
 void routine();
 void routine_task();
 void routineWithClusterLoading(bool mayProcessUserActionsBetween = false);
@@ -146,8 +139,13 @@ void init();
 void previewSample(String* path, FilePointer* filePointer, bool shouldActuallySound);
 void stopAnyPreviewing();
 
+Voice* solicitVoice(Sound* forSound);
+void unassignVoice(Voice* voice, Sound* sound, ModelStackWithSoundFlags* modelStack = NULL,
+                   bool removeFromVector = true, bool shouldDispose = true);
+void disposeOfVoice(Voice* voice);
+
 void songSwapAboutToHappen();
-void killAllVoices(bool deletingSong = false);
+void unassignAllVoices(bool deletingSong = false);
 void logAction(char const* string);
 void logAction(int32_t number);
 
@@ -201,7 +199,7 @@ extern bool routineBeenCalled;
 extern uint8_t numHopsEndedThisRoutineCall;
 extern SideChain reverbSidechain;
 extern uint32_t timeThereWasLastSomeReverb;
-extern deluge::fast_vector<Sound*> sounds;
+extern VoiceVector activeVoices;
 extern deluge::dsp::Reverb reverb;
 extern uint32_t nextVoiceState;
 extern SoundDrum* sampleForPreview;

@@ -68,8 +68,8 @@ void JsonDeserializer::reset() {
 	resetReader();
 	if (!memoryBased) {
 		// Prep to read first Cluster shortly
-		fileReadBufferCurrentPos = Cluster::size;
-		currentReadBufferEndPos = Cluster::size;
+		fileReadBufferCurrentPos = audioFileManager.clusterSize;
+		currentReadBufferEndPos = audioFileManager.clusterSize;
 	}
 	song_firmware_version = FirmwareVersion{FirmwareVersion::Type::OFFICIAL, {}};
 

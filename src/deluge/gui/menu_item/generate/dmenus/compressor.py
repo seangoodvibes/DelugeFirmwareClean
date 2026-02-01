@@ -1,4 +1,4 @@
-from dmui.dsl import Menu, Submenu
+from dmui.dsl import *
 
 threshold = Menu(
     "audio_compressor::CompParam",

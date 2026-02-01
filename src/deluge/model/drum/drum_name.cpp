@@ -20,7 +20,7 @@
 #include <string.h>
 
 DrumName::DrumName(String* newName) {
-	next = nullptr;
+	next = NULL;
 	name.set(newName);
 }
 

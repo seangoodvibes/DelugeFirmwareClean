@@ -47,7 +47,7 @@ public:
 	void launchSchedulingMightNeedCancelling();
 	void reSyncClipToSongTicks(Clip* clip);
 	void reSyncClip(ModelStackWithTimelineCounter* modelStack, bool mustSetPosToSomething = false,
-	                bool mayResumeClip = true) override;
+	                bool mayResumeClip = true);
 	void userWantsToUnsoloClip(Clip* clip, bool forceLateStart, int32_t buttonPressLatency);
 	void toggleClipStatus(Clip* clip, int32_t* clipIndex, bool doInstant, int32_t buttonPressLatency);
 	void soloClipAction(Clip* clip, int32_t buttonPressLatency);
@@ -81,19 +81,19 @@ public:
 	void justAbortedSomeLinearRecording();
 
 	// PlaybackMode implementation
-	void setupPlayback() override;
-	bool endPlayback() override; // Returns whether to do an instant song swap
-	void doTickForward(int32_t posIncrement) override;
-	void resetPlayPos(int32_t newPos, bool doingComplete = true, int32_t buttonPressLatency = 0) override;
-	void resyncToSongTicks(Song* song) override;
-	void reversionDone() override;
-	bool isOutputAvailable(Output* output) override;
-	bool considerLaunchEvent(int32_t numTicksBeingIncremented) override; // Returns whether Song was swapped
-	void stopOutputRecordingAtLoopEnd() override;
-	int32_t getPosAtWhichClipWillCut(ModelStackWithTimelineCounter const* modelStack) override;
-	bool willClipContinuePlayingAtEnd(ModelStackWithTimelineCounter const* modelStack) override;
-	bool willClipLoopAtSomePoint(ModelStackWithTimelineCounter const* modelStack) override;
-	bool wantsToDoTempolessRecord(int32_t newPos) override;
+	void setupPlayback();
+	bool endPlayback(); // Returns whether to do an instant song swap
+	void doTickForward(int32_t posIncrement);
+	void resetPlayPos(int32_t newPos, bool doingComplete = true, int32_t buttonPressLatency = 0);
+	void resyncToSongTicks(Song* song);
+	void reversionDone();
+	bool isOutputAvailable(Output* output);
+	bool considerLaunchEvent(int32_t numTicksBeingIncremented); // Returns whether Song was swapped
+	void stopOutputRecordingAtLoopEnd();
+	int32_t getPosAtWhichClipWillCut(ModelStackWithTimelineCounter const* modelStack);
+	bool willClipContinuePlayingAtEnd(ModelStackWithTimelineCounter const* modelStack);
+	bool willClipLoopAtSomePoint(ModelStackWithTimelineCounter const* modelStack);
+	bool wantsToDoTempolessRecord(int32_t newPos);
 
 	uint8_t lastSectionArmed; // 255 means none. 254 means the action was switch-off-all-sections
 	uint32_t timeLastSectionPlayed;

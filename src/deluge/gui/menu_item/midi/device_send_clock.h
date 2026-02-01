@@ -24,9 +24,9 @@ namespace deluge::gui::menu_item::midi {
 class SendClock final : public Toggle {
 public:
 	using Toggle::Toggle;
-	void readCurrentValue() override { this->setValue(soundEditor.currentMIDICable->sendClock); }
+	void readCurrentValue() override { this->setValue(soundEditor.currentMIDIDevice->sendClock); }
 	void writeCurrentValue() override {
-		soundEditor.currentMIDICable->sendClock = this->getValue();
+		soundEditor.currentMIDIDevice->sendClock = this->getValue();
 		MIDIDeviceManager::anyChangesToSave = true;
 	}
 };

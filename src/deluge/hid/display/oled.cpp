@@ -665,15 +665,20 @@ void updateWorkingAnimation() {
 
 	// clears the area gradually on subsequent loops.
 	image.clearAreaExact(x_min + 1, y1 + 1, x_max - 1, y1 + h2);
-	if (!loading)
+
+	if (!loading) {
 		offset *= -1;
+	}
+
 	for (int i = 0; i < h2; i++) {
 		int32_t x_pos = x_pos2 + i * offset; // Offsets positions which are later clamped. Causes staggered shifting.
 		// backfilling lines from top to bottom
-		if (loading && x_pos < x_min)
+		if (loading && x_pos < x_min) {
 			image.drawHorizontalLine(y1 + 1 + i, x2, x_max - 1);
-		if (!loading && x_pos > x2)
+		}
+		if (!loading && x_pos > x2) {
 			image.drawHorizontalLine(y1 + 1 + i, x_min + 1, x_min + w2);
+		}
 		x_pos = std::clamp(x_pos, x_min + 1, x2);
 		// horizontally shifting lines
 		image.drawHorizontalLine(y1 + 1 + i, x_pos, x_pos + w2 - 1);
@@ -682,17 +687,21 @@ void updateWorkingAnimation() {
 	if (working_animation_count == t_reset) {
 		// completed animation, just have to add final backfill line.
 		working_animation_count = 1;
-		if (loading)
+		if (loading) {
 			image.drawHorizontalLine(y2 - 1, x2, x_max - 1);
-		else
+		}
+		else {
 			image.drawHorizontalLine(y2 - 1, x_min + 1, x_min + w2);
+		}
 		uiTimerManager.setTimer(TimerName::LOADING_ANIMATION, 350); // pause at end of animation cycle before restarting
 	}
 	else {
-		if (working_animation_count == 1)
+		if (working_animation_count == 1) {
 			uiTimerManager.setTimer(TimerName::LOADING_ANIMATION, 350); // delay the start of the animation sequence
-		else
+		}
+		else {
 			uiTimerManager.setTimer(TimerName::LOADING_ANIMATION, 70); // time interval between animation steps
+		}
 	}
 }
 
@@ -885,13 +894,12 @@ struct SideScroller {
 	int32_t boxLengthPixels;
 	bool finished;
 	bool doHighlight;
-	String string_;
 };
 
 #define NUM_SIDE_SCROLLERS 2
 
 SideScroller sideScrollers[NUM_SIDE_SCROLLERS];
-// text will be copied into the scroller, caller does not need to keep it allocated
+
 void OLED::setupSideScroller(int32_t index, std::string_view text, int32_t startX, int32_t endX, int32_t startY,
                              int32_t endY, int32_t textSpacingX, int32_t textSizeY, bool doHighlight) {
 
@@ -913,8 +921,7 @@ void OLED::setupSideScroller(int32_t index, std::string_view text, int32_t start
 		return;
 	}
 
-	scroller->string_.set(text.data(), static_cast<int32_t>(text.size()));
-	scroller->text = scroller->string_.get();
+	scroller->text = text.data();
 	scroller->pos = 0;
 	scroller->startX = startX;
 	scroller->endX = endX;
@@ -934,8 +941,7 @@ void OLED::stopScrollingAnimation() {
 		sideScrollerDirection = 0;
 		for (int32_t s = 0; s < NUM_SIDE_SCROLLERS; s++) {
 			SideScroller* scroller = &sideScrollers[s];
-			scroller->string_.clear();
-			scroller->text = nullptr;
+			scroller->text = NULL;
 		}
 		uiTimerManager.unsetTimer(TimerName::OLED_SCROLLING_AND_BLINKING);
 	}
@@ -1030,7 +1036,7 @@ void OLED::scrollingAndBlinkingTimerEvent() {
 		if (doScroll) {
 			sideScrollerDirection = -sideScrollerDirection;
 		}
-		// if  we're not scrolling, we reset the scroll position to forward
+		// if  we're not scrolling, we reset the scroll direction to forward
 		else {
 			sideScrollerDirection = 1;
 		}

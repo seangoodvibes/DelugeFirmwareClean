@@ -17,58 +17,21 @@
 
 #pragma once
 
-#include "cluster.h"
-#include "util/containers.h"
-#include <cstdint>
-#include <limits>
-#include <ranges>
+#include "util/container/array/ordered_resizeable_array.h"
 
-using Priority = uint32_t;
-using qcluster = std::pair<Priority, Cluster*>;
+class Cluster;
 
-// comparator returns true if elements need to be swapped
-class Compare {
-public:
-	bool operator()(const qcluster& first, const qcluster& second) const { return first.first > second.first; }
+struct PriorityQueueElement {
+	uint32_t priorityRating;
+	Cluster* cluster;
 };
-class ClusterPriorityQueue : public std::priority_queue<qcluster, deluge::fast_vector<qcluster>, Compare> {
 
+class ClusterPriorityQueue final : public OrderedResizeableArrayWith32bitKey {
 public:
-	Error enqueueCluster(Cluster& cluster, uint32_t priorityRating) {
-		this->push(std::pair(priorityRating, &cluster));
-		return Error::NONE;
-	}
-	[[nodiscard]] constexpr Cluster* front() const { return this->top().second; }
-	[[nodiscard]] Cluster* getNext() {
-		Cluster* cluster = nullptr;
-		while (!this->empty()) {
-			cluster = this->front();
-			this->pop();
-			if (cluster != nullptr) {
-				// if this cluster is still wanted then we'll return it
-				if ((!cluster->unloadable) && cluster->numReasonsToBeLoaded > 0) {
-					return cluster;
-				}
-				// otherwise get rid of it and continue to the next one
-				cluster->destroy();
-			}
-		}
-		return nullptr;
-	}
+	ClusterPriorityQueue();
 
-	/* This is currently a consequence of how priorities are calculated (using full 32bits) next-gen getPriorityRating
-	 * should return an int32_t */
-	[[nodiscard]] constexpr bool hasAnyLowestPriority() const {
-		return !c.empty() && c.rbegin()->first == std::numeric_limits<uint32_t>::max();
-	}
-
-	bool erase(const Cluster* cluster) {
-		for (auto& val : this->c | std::views::values) {
-			if (val == cluster) {
-				val = nullptr;
-				return true;
-			}
-		}
-		return false;
-	};
+	Error add(Cluster* cluster, uint32_t priorityRating);
+	Cluster* grabHead();
+	bool removeIfPresent(Cluster* cluster);
+	bool checkPresent(Cluster* cluster);
 };

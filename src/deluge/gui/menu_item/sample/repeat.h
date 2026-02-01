@@ -21,7 +21,6 @@
 #include "gui/menu_item/selection.h"
 #include "gui/ui/sound_editor.h"
 #include "gui/views/instrument_clip_view.h"
-#include "model/clip/instrument_clip.h"
 #include "model/drum/drum.h"
 #include "model/instrument/kit.h"
 #include "model/song/song.h"
@@ -60,11 +59,11 @@ public:
 
 					// Automatically switch pitch/speed independence on / off if stretch-to-note-length mode is selected
 					if (current_value == SampleRepeatMode::STRETCH) {
-						soundDrum->killAllVoices();
+						soundDrum->unassignAllVoices();
 						source->sampleControls.pitchAndSpeedAreIndependent = true;
 					}
 					else if (source->repeatMode == SampleRepeatMode::STRETCH) {
-						soundDrum->killAllVoices();
+						soundDrum->unassignAllVoices();
 						source->sampleControls.pitchAndSpeedAreIndependent = false;
 					}
 
@@ -83,11 +82,11 @@ public:
 
 			// Automatically switch pitch/speed independence on / off if stretch-to-note-length mode is selected
 			if (current_value == SampleRepeatMode::STRETCH) {
-				soundEditor.currentSound->killAllVoices();
+				soundEditor.currentSound->unassignAllVoices();
 				source.sampleControls.pitchAndSpeedAreIndependent = true;
 			}
 			else if (source.repeatMode == SampleRepeatMode::STRETCH) {
-				soundEditor.currentSound->killAllVoices();
+				soundEditor.currentSound->unassignAllVoices();
 				source.sampleControls.pitchAndSpeedAreIndependent = false;
 			}
 

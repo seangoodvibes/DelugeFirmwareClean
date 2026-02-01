@@ -227,7 +227,7 @@ NumericLayerScrollingText* SevenSegment::setScrollingText(char const* newText, i
 	// Paul: Render time could be lower putting this into internal
 	void* layerSpace = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(NumericLayerScrollingText));
 	if (!layerSpace) {
-		return nullptr;
+		return NULL;
 	}
 	NumericLayerScrollingText* newLayer = new (layerSpace) NumericLayerScrollingText(fixedDot);
 
@@ -274,10 +274,10 @@ void SevenSegment::replaceBottomLayer(NumericLayer* newLayer) {
 
 void SevenSegment::transitionToNewLayer(NumericLayer* newLayer) {
 
-	NumericLayerScrollTransition* scrollTransition = nullptr;
+	NumericLayerScrollTransition* scrollTransition = NULL;
 
 	// If transition...
-	if (!popupActive && nextTransitionDirection != 0 && topLayer != nullptr) {
+	if (!popupActive && nextTransitionDirection != 0 && topLayer != NULL) {
 
 		// Paul: Render time could be lower putting this into internal
 		void* layerSpace = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(NumericLayerScrollTransition));

@@ -28,10 +28,10 @@ public:
 			return nullptr;
 		}
 		void* addr = GeneralMemoryAllocator::get().allocMaxSpeed(n * sizeof(T));
-		if (addr == nullptr) [[unlikely]] {
-			throw deluge::exception::BAD_ALLOC;
+		if (addr != nullptr) {
+			return static_cast<T*>(addr);
 		}
-		return static_cast<T*>(addr);
+		throw deluge::exception::BAD_ALLOC;
 	}
 
 	void deallocate(T* p, std::size_t n) { GeneralMemoryAllocator::get().dealloc(p); }

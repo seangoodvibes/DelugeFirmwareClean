@@ -23,7 +23,7 @@ ClipInstanceVector::ClipInstanceVector() : OrderedResizeableArrayWith32bitKey(si
 
 ClipInstance* ClipInstanceVector::getElement(int32_t index) {
 	if (index < 0 || index >= getNumElements()) {
-		return nullptr;
+		return NULL;
 	}
 	return (ClipInstance*)getElementAddress(index);
 }

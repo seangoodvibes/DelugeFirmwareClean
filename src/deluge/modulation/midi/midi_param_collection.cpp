@@ -42,6 +42,21 @@ MIDIParamCollection::~MIDIParamCollection() {
 	deleteAllParams(NULL, false);
 }
 
+void MIDIParamCollection::tickTicks(int32_t numTicks, ModelStackWithParamCollection* modelStack) {
+	for (int32_t i = 0; i < params.getNumElements(); i++) {
+		MIDIParam* midiParam = params.getElement(i);
+		AutoParam* param = &midiParam->param;
+		if (param->valueIncrementPerHalfTick != 0) {
+			int32_t oldValue = param->getCurrentValue();
+			bool shouldNotify = param->tickTicks(numTicks);
+			if (shouldNotify) { // Should always actually be true...
+				ModelStackWithAutoParam* modelStackWithAutoParam = modelStack->addAutoParam(midiParam->cc, param);
+				notifyParamModifiedInSomeWay(modelStackWithAutoParam, oldValue, false, true, true);
+			}
+		}
+	}
+}
+
 void MIDIParamCollection::deleteAllParams(Action* action, bool deleteStorageToo) {
 	for (int32_t i = 0; i < params.getNumElements(); i++) {
 		MIDIParam* midiParam = params.getElement(i);
@@ -57,22 +72,6 @@ void MIDIParamCollection::deleteAllParams(Action* action, bool deleteStorageToo)
 	}
 }
 
-void MIDIParamCollection::tickTicks(int32_t numTicks, ModelStackWithParamCollection* modelStack) {
-	for (int32_t i = 0; i < params.getNumElements(); i++) {
-		MIDIParam* midiParam = params.getElement(i);
-		AutoParam* param = &midiParam->param;
-
-		if (param->valueIncrementPerHalfTick != 0) {
-			int32_t oldValue = param->getCurrentValue();
-			bool shouldNotify = param->tickTicks(numTicks);
-			if (shouldNotify) { // Should always actually be true...
-				ModelStackWithAutoParam* modelStackWithAutoParam = modelStack->addAutoParam(midiParam->cc, param);
-				notifyParamModifiedInSomeWay(modelStackWithAutoParam, oldValue, false, true, true);
-			}
-		}
-	}
-}
-
 void MIDIParamCollection::beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength) {
 	params.beenCloned(); // Copies memory for all of params
 
@@ -85,8 +84,8 @@ void MIDIParamCollection::beenCloned(bool copyAutomation, int32_t reverseDirecti
 void MIDIParamCollection::setPlayPos(uint32_t pos, ModelStackWithParamCollection* modelStack, bool reversed) {
 
 	// Bend param is the only one which is actually gonna maybe want to set up some interpolation -
-	// but for the other ones we still need to initialize them and crucially make sure automation overriding is
-	// switched off
+	// but for the other ones we still need to initialize them and crucially make sure automation overriding is switched
+	// off
 	for (int32_t i = 0; i < params.getNumElements(); i++) {
 		MIDIParam* midiParam = params.getElement(i);
 		AutoParam* param = &midiParam->param;
@@ -162,7 +161,7 @@ void MIDIParamCollection::processCurrentPos(ModelStackWithParamCollection* model
 			ModelStackWithAutoParam* modelStackWithAutoParam = modelStack->addAutoParam(midiParam->cc, param);
 
 			int32_t ticksTilNextEventThisParam = param->processCurrentPos(modelStackWithAutoParam, reversed,
-			                                                              didPingpong, false, true); // No interpolating
+			                                                              didPingpong, true, true); // No interpolating
 			ticksTilNextEvent = std::min(ticksTilNextEvent, ticksTilNextEventThisParam);
 			if (param->valueIncrementPerHalfTick) {
 				interpolating = true;
@@ -219,6 +218,7 @@ int32_t MIDIParamCollection::autoparamValueToCC(int32_t newValue) {
 	}
 	return (newValue + roundingAmountToAdd) >> rShift;
 }
+
 void MIDIParamCollection::sendMIDI(MIDISource source, int32_t masterChannel, int32_t cc, int32_t newValue,
                                    int32_t midiOutputFilter) {
 	int32_t newValueSmall = autoparamValueToCC(newValue);

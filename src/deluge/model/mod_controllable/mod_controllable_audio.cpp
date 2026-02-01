@@ -36,12 +36,10 @@
 #include "model/clip/instrument_clip.h"
 #include "model/note/note_row.h"
 #include "model/song/song.h"
-#include "modulation/knob.h"
 #include "modulation/params/param_set.h"
 #include "processing/engines/audio_engine.h"
 #include "processing/sound/sound.h"
 #include "storage/storage_manager.h"
-#include <algorithm>
 
 namespace params = deluge::modulation::params;
 
@@ -96,7 +94,7 @@ void ModControllableAudio::cloneFrom(ModControllableAudio* other) {
 	trebleFreq = other->trebleFreq;
 	filterRoute = other->filterRoute;
 	sidechain.cloneFrom(&other->sidechain);
-	midi_knobs = other->midi_knobs; // Could fail if no RAM... not too big a concern
+	midiKnobArray.cloneFrom(&other->midiKnobArray); // Could fail if no RAM... not too big a concern
 	delay = other->delay;
 	stutterConfig = other->stutterConfig;
 }
@@ -149,19 +147,22 @@ bool ModControllableAudio::hasTrebleAdjusted(ParamManager* paramManager) {
 	return (unpatchedParams->getValue(params::UNPATCHED_TREBLE) != 0);
 }
 
-void ModControllableAudio::processFX(std::span<StereoSample> buffer, ModFXType modFXType, int32_t modFXRate,
+void ModControllableAudio::processFX(StereoSample* buffer, int32_t numSamples, ModFXType modFXType, int32_t modFXRate,
                                      int32_t modFXDepth, const Delay::State& delayWorkingState, int32_t* postFXVolume,
                                      ParamManager* paramManager, bool anySoundComingIn, q31_t reverbSendAmount) {
 
 	UnpatchedParamSet* unpatchedParams = paramManager->getUnpatchedParamSet();
 
+	StereoSample* bufferEnd = buffer + numSamples;
+
 	// Mod FX -----------------------------------------------------------------------------------
 	if (modFXType == ModFXType::GRAIN) {
-		processGrainFX(buffer, modFXRate, modFXDepth, postFXVolume, unpatchedParams, anySoundComingIn,
+		processGrainFX(buffer, modFXRate, modFXDepth, postFXVolume, unpatchedParams, bufferEnd, anySoundComingIn,
 		               reverbSendAmount);
 	}
 	else {
-		modfx.processModFX(buffer, modFXType, modFXRate, modFXDepth, postFXVolume, unpatchedParams, anySoundComingIn);
+		modfx.processModFX(buffer, modFXType, modFXRate, modFXDepth, postFXVolume, unpatchedParams, bufferEnd,
+		                   anySoundComingIn);
 	}
 
 	// EQ -------------------------------------------------------------------------------------
@@ -186,17 +187,18 @@ void ModControllableAudio::processFX(std::span<StereoSample> buffer, ModFXType m
 			trebleFreq = getExp(700000000, (unpatchedParams->getValue(params::UNPATCHED_TREBLE_FREQ) >> 5) * 6);
 		}
 
-		for (StereoSample& sample : buffer) {
-			doEQ(thisDoBass, thisDoTreble, &sample.l, &sample.r, bassAmount, trebleAmount);
-		}
+		StereoSample* currentSample = buffer;
+		do {
+			doEQ(thisDoBass, thisDoTreble, &currentSample->l, &currentSample->r, bassAmount, trebleAmount);
+		} while (++currentSample != bufferEnd);
 	}
 
 	// Delay ----------------------------------------------------------------------------------
-	delay.process(buffer, delayWorkingState);
+	delay.process({buffer, static_cast<size_t>(numSamples)}, delayWorkingState);
 }
-void ModControllableAudio::processGrainFX(std::span<StereoSample> buffer, int32_t modFXRate, int32_t modFXDepth,
+void ModControllableAudio::processGrainFX(StereoSample* buffer, int32_t modFXRate, int32_t modFXDepth,
                                           int32_t* postFXVolume, UnpatchedParamSet* unpatchedParams,
-                                          bool anySoundComingIn, q31_t verbAmount) {
+                                          const StereoSample* bufferEnd, bool anySoundComingIn, q31_t verbAmount) {
 	// this shouldn't be possible but just in case
 	if (anySoundComingIn && !grainFX) [[unlikely]] {
 		enableGrain();
@@ -206,15 +208,17 @@ void ModControllableAudio::processGrainFX(std::span<StereoSample> buffer, int32_
 		int32_t reverbSendAmountAndPostFXVolume = multiply_32x32_rshift32(*postFXVolume, verbAmount) << 5;
 		grainFX->processGrainFX(buffer, modFXRate, modFXDepth,
 		                        unpatchedParams->getValue(params::UNPATCHED_MOD_FX_OFFSET),
-		                        unpatchedParams->getValue(params::UNPATCHED_MOD_FX_FEEDBACK), postFXVolume,
+		                        unpatchedParams->getValue(params::UNPATCHED_MOD_FX_FEEDBACK), postFXVolume, bufferEnd,
 		                        anySoundComingIn, currentSong->calculateBPM(), reverbSendAmountAndPostFXVolume);
 	}
 }
 
-void ModControllableAudio::processReverbSendAndVolume(std::span<StereoSample> buffer, int32_t* reverbBuffer,
+void ModControllableAudio::processReverbSendAndVolume(StereoSample* buffer, int32_t numSamples, int32_t* reverbBuffer,
                                                       int32_t postFXVolume, int32_t postReverbVolume,
                                                       int32_t reverbSendAmount, int32_t pan,
                                                       bool doAmplitudeIncrement) {
+
+	StereoSample* bufferEnd = buffer + numSamples;
 
 	int32_t reverbSendAmountAndPostFXVolume = multiply_32x32_rshift32(postFXVolume, reverbSendAmount) << 5;
 
@@ -225,7 +229,7 @@ void ModControllableAudio::processReverbSendAndVolume(std::span<StereoSample> bu
 	// sidechain volume ducking, which is done through post-FX volume.
 	if (doAmplitudeIncrement) {
 		auto postReverbSendVolumeIncrement =
-		    (int32_t)((double)(postReverbVolume - postReverbVolumeLastTime) / (double)buffer.size());
+		    (int32_t)((double)(postReverbVolume - postReverbVolumeLastTime) / (double)numSamples);
 		amplitudeIncrementL = amplitudeIncrementR =
 		    (multiply_32x32_rshift32(postFXVolume, postReverbSendVolumeIncrement) << 5);
 	}
@@ -243,10 +247,15 @@ void ModControllableAudio::processReverbSendAndVolume(std::span<StereoSample> bu
 		amplitudeIncrementR = multiply_32x32_rshift32(amplitudeIncrementR, amplitudeR) << 2;
 	}
 
-	for (StereoSample& sample : buffer) {
+	StereoSample* inputSample = buffer;
+
+	do {
+		StereoSample processingSample = *inputSample;
+
 		// Send to reverb
 		if (reverbSendAmount != 0) {
-			*(reverbBuffer++) += multiply_32x32_rshift32(sample.l + sample.r, reverbSendAmountAndPostFXVolume) << 1;
+			*(reverbBuffer++) +=
+			    multiply_32x32_rshift32(processingSample.l + processingSample.r, reverbSendAmountAndPostFXVolume) << 1;
 		}
 
 		if (doAmplitudeIncrement) {
@@ -255,9 +264,10 @@ void ModControllableAudio::processReverbSendAndVolume(std::span<StereoSample> bu
 		}
 
 		// Apply post-fx and post-reverb-send volume
-		sample.l = multiply_32x32_rshift32(sample.l, postFXAndReverbVolumeL) << 5;
-		sample.r = multiply_32x32_rshift32(sample.r, postFXAndReverbVolumeR) << 5;
-	}
+		inputSample->l = multiply_32x32_rshift32(processingSample.l, postFXAndReverbVolumeL) << 5;
+		inputSample->r = multiply_32x32_rshift32(processingSample.r, postFXAndReverbVolumeR) << 5;
+
+	} while (++inputSample != bufferEnd);
 
 	// We've generated some sound. If reverb is happening, make note
 	if (reverbSendAmount != 0) {
@@ -276,8 +286,10 @@ bool ModControllableAudio::isSRREnabled(ParamManager* paramManager) {
 	return (unpatchedParams->getValue(params::UNPATCHED_SAMPLE_RATE_REDUCTION) != -2147483648);
 }
 
-void ModControllableAudio::processSRRAndBitcrushing(std::span<StereoSample> buffer, int32_t* postFXVolume,
+void ModControllableAudio::processSRRAndBitcrushing(StereoSample* buffer, int32_t numSamples, int32_t* postFXVolume,
                                                     ParamManager* paramManager) {
+	StereoSample const* const bufferEnd = buffer + numSamples;
+
 	uint32_t bitCrushMaskForSRR = 0xFFFFFFFF;
 
 	bool srrEnabled = isSRREnabled(paramManager);
@@ -293,10 +305,11 @@ void ModControllableAudio::processSRRAndBitcrushing(std::span<StereoSample> buff
 		// If not also doing SRR
 		if (!srrEnabled) {
 			uint32_t mask = 0xFFFFFFFF << (19 + (positivePreset));
-			for (StereoSample& sample : buffer) {
-				sample.l &= mask;
-				sample.r &= mask;
-			}
+			StereoSample* __restrict__ currentSample = buffer;
+			do {
+				currentSample->l &= mask;
+				currentSample->r &= mask;
+			} while (++currentSample != bufferEnd);
 		}
 
 		else {
@@ -324,7 +337,9 @@ void ModControllableAudio::processSRRAndBitcrushing(std::span<StereoSample> buff
 		int32_t highSampleRateIncrement = ((uint32_t)0xFFFFFFFF / (lowSampleRateIncrement >> 6)) << 6;
 		// int32_t highSampleRateIncrement = getExp(4194304, -(int32_t)(positivePreset >> 3)); // This would work too
 
-		for (StereoSample& sample : buffer) {
+		StereoSample* currentSample = buffer;
+		do {
+
 			// Convert down.
 			// If time to "grab" another sample for down-conversion...
 			if (lowSampleRatePos < 4194304) {
@@ -333,9 +348,9 @@ void ModControllableAudio::processSRRAndBitcrushing(std::span<StereoSample> buff
 
 				lastGrabbedSample = grabbedSample; // What was current is now last
 				grabbedSample.l = multiply_32x32_rshift32_rounded(lastSample.l, strength1 << 9)
-				                  + multiply_32x32_rshift32_rounded(sample.l, strength2 << 9);
+				                  + multiply_32x32_rshift32_rounded(currentSample->l, strength2 << 9);
 				grabbedSample.r = multiply_32x32_rshift32_rounded(lastSample.r, strength1 << 9)
-				                  + multiply_32x32_rshift32_rounded(sample.r, strength2 << 9);
+				                  + multiply_32x32_rshift32_rounded(currentSample->r, strength2 << 9);
 				grabbedSample.l &= bitCrushMaskForSRR;
 				grabbedSample.r &= bitCrushMaskForSRR;
 
@@ -349,21 +364,22 @@ void ModControllableAudio::processSRRAndBitcrushing(std::span<StereoSample> buff
 				    multiply_32x32_rshift32_rounded(lowSampleRatePos & 4194303, highSampleRateIncrement << 8) << 2;
 			}
 			lowSampleRatePos -= 4194304; // We're one step closer to grabbing our next sample for down-conversion
-			lastSample = sample;
+			lastSample = *currentSample;
 
 			// Convert up
-			// Would only overshoot if we raised the sample rate during playback
-			int32_t strength2 = std::min(highSampleRatePos, (uint32_t)4194303);
+			int32_t strength2 =
+			    std::min(highSampleRatePos,
+			             (uint32_t)4194303); // Would only overshoot if we raised the sample rate during playback
 			int32_t strength1 = 4194303 - strength2;
-			sample.l = (multiply_32x32_rshift32_rounded(lastGrabbedSample.l, strength1 << 9)
-			            + multiply_32x32_rshift32_rounded(grabbedSample.l, strength2 << 9))
-			           << 2;
-			sample.r = (multiply_32x32_rshift32_rounded(lastGrabbedSample.r, strength1 << 9)
-			            + multiply_32x32_rshift32_rounded(grabbedSample.r, strength2 << 9))
-			           << 2;
+			currentSample->l = (multiply_32x32_rshift32_rounded(lastGrabbedSample.l, strength1 << 9)
+			                    + multiply_32x32_rshift32_rounded(grabbedSample.l, strength2 << 9))
+			                   << 2;
+			currentSample->r = (multiply_32x32_rshift32_rounded(lastGrabbedSample.r, strength1 << 9)
+			                    + multiply_32x32_rshift32_rounded(grabbedSample.r, strength2 << 9))
+			                   << 2;
 
 			highSampleRatePos += highSampleRateIncrement;
-		}
+		} while (++currentSample != bufferEnd);
 	}
 	else {
 		sampleRateReductionOnLastTime = false;
@@ -425,31 +441,32 @@ void ModControllableAudio::writeTagsToFile(Serializer& writer) {
 	writer.closeTag();
 
 	// MIDI knobs
-	if (midi_knobs.size() > 0) {
+	if (midiKnobArray.getNumElements()) {
 		writer.writeArrayStart("midiKnobs");
-		for (MIDIKnob& knob : midi_knobs) {
+		for (int32_t k = 0; k < midiKnobArray.getNumElements(); k++) {
+			MIDIKnob* knob = midiKnobArray.getElement(k);
 			writer.writeOpeningTagBeginning("midiKnob", true);
-			knob.midiInput.writeAttributesToFile(
+			knob->midiInput.writeAttributesToFile(
 			    writer,
 			    MIDI_MESSAGE_CC); // Writes channel and CC, but not device - we do that below.
-			writer.writeAttribute("relative", knob.relative);
-			writer.writeAttribute(
-			    "controlsParam", params::paramNameForFile(unpatchedParamKind_, knob.paramDescriptor.getJustTheParam()));
-			if (!knob.paramDescriptor.isJustAParam()) { // TODO: this only applies to Sounds
+			writer.writeAttribute("relative", knob->relative);
+			writer.writeAttribute("controlsParam", params::paramNameForFile(unpatchedParamKind_,
+			                                                                knob->paramDescriptor.getJustTheParam()));
+			if (!knob->paramDescriptor.isJustAParam()) { // TODO: this only applies to Sounds
 				writer.writeAttribute("patchAmountFromSource",
-				                      sourceToString(knob.paramDescriptor.getTopLevelSource()));
+				                      sourceToString(knob->paramDescriptor.getTopLevelSource()));
 
-				if (knob.paramDescriptor.hasSecondSource()) {
+				if (knob->paramDescriptor.hasSecondSource()) {
 					writer.writeAttribute("patchAmountFromSecondSource",
-					                      sourceToString(knob.paramDescriptor.getSecondSourceFromTop()));
+					                      sourceToString(knob->paramDescriptor.getSecondSourceFromTop()));
 				}
 			}
 
 			// Because we manually called LearnedMIDI::writeAttributesToFile() above, we have to give the MIDIDevice its
 			// own tag, cos that can't be written as just an attribute.
-			if (knob.midiInput.cable != nullptr) {
+			if (knob->midiInput.device) {
 				writer.writeOpeningTagEnd();
-				knob.midiInput.cable->writeReferenceToFile(writer);
+				knob->midiInput.device->writeReferenceToFile(writer);
 				writer.writeClosingTag("midiKnob", true, true);
 			}
 			else {
@@ -917,7 +934,7 @@ doReadPatchedParam:
 		while (*(tagName = reader.readNextTagOrAttributeName())) {
 			if (reader.match('{') && !strcmp(tagName, "midiKnob")) {
 
-				MIDICable* cable = nullptr;
+				MIDIDevice* device = nullptr;
 				uint8_t channel;
 				uint8_t ccNumber;
 				bool relative;
@@ -927,7 +944,7 @@ doReadPatchedParam:
 
 				while (*(tagName = reader.readNextTagOrAttributeName())) {
 					if (!strcmp(tagName, "device")) {
-						cable = MIDIDeviceManager::readDeviceReferenceFromFile(reader);
+						device = MIDIDeviceManager::readDeviceReferenceFromFile(reader);
 					}
 					else if (!strcmp(tagName, "channel")) {
 						channel = reader.readTagOrAttributeValueInt();
@@ -958,30 +975,21 @@ doReadPatchedParam:
 				reader.match('}'); // close box.
 
 				if (p != params::GLOBAL_NONE && p != params::PLACEHOLDER_RANGE) {
-					try {
-						MIDIKnob& new_knob = midi_knobs.emplace_back();
-						new_knob.midiInput.cable = cable;
-						new_knob.midiInput.channelOrZone = channel;
-						new_knob.midiInput.noteOrCC = ccNumber;
-						new_knob.relative = relative;
+					MIDIKnob* newKnob = midiKnobArray.insertKnobAtEnd();
+					if (newKnob) {
+						newKnob->midiInput.device = device;
+						newKnob->midiInput.channelOrZone = channel;
+						newKnob->midiInput.noteOrCC = ccNumber;
+						newKnob->relative = relative;
 
 						if (s == PatchSource::NOT_AVAILABLE) {
-							new_knob.paramDescriptor.setToHaveParamOnly(p);
+							newKnob->paramDescriptor.setToHaveParamOnly(p);
 						}
 						else if (s2 == PatchSource::NOT_AVAILABLE) {
-							new_knob.paramDescriptor.setToHaveParamAndSource(p, s);
+							newKnob->paramDescriptor.setToHaveParamAndSource(p, s);
 						}
 						else {
-							new_knob.paramDescriptor.setToHaveParamAndTwoSources(p, s, s2);
-						}
-					} catch (deluge::exception e) {
-						if (e == deluge::exception::BAD_ALLOC) {
-							// If we run out of memory, we just ignore the knob
-							// TODO(@stellar-aria): This is bad practice, we should handle this better, but it
-							//  currently follows the previous implementation
-						}
-						else {
-							throw e;
+							newKnob->paramDescriptor.setToHaveParamAndTwoSources(p, s, s2);
 						}
 					}
 				}
@@ -999,16 +1007,16 @@ doReadPatchedParam:
 	return Error::NONE;
 }
 
-ModelStackWithAutoParam* ModControllableAudio::getParamFromMIDIKnob(MIDIKnob& knob,
+ModelStackWithAutoParam* ModControllableAudio::getParamFromMIDIKnob(MIDIKnob* knob,
                                                                     ModelStackWithThreeMainThings* modelStack) {
 
 	ParamCollectionSummary* summary = modelStack->paramManager->getUnpatchedParamSetSummary();
 	ParamCollection* paramCollection = summary->paramCollection;
 
-	int32_t param_id = knob.paramDescriptor.getJustTheParam() - params::UNPATCHED_START;
+	int32_t paramId = knob->paramDescriptor.getJustTheParam() - params::UNPATCHED_START;
 
 	ModelStackWithParamId* modelStackWithParamId =
-	    modelStack->addParamCollectionAndId(paramCollection, summary, param_id);
+	    modelStack->addParamCollectionAndId(paramCollection, summary, paramId);
 
 	ModelStackWithAutoParam* modelStackWithAutoParam = paramCollection->getAutoParamFromId(modelStackWithParamId);
 
@@ -1049,23 +1057,24 @@ ModelStackWithThreeMainThings* ModControllableAudio::addNoteRowIndexAndStuff(Mod
 	return modelStackWithThreeMainThings;
 }
 
-bool ModControllableAudio::offerReceivedCCToLearnedParamsForClip(MIDICable& cable, uint8_t channel, uint8_t ccNumber,
-                                                                 uint8_t value,
+bool ModControllableAudio::offerReceivedCCToLearnedParamsForClip(MIDIDevice* fromDevice, uint8_t channel,
+                                                                 uint8_t ccNumber, uint8_t value,
                                                                  ModelStackWithTimelineCounter* modelStack,
                                                                  int32_t noteRowIndex) {
 	bool messageUsed = false;
 
 	// For each MIDI knob...
-	for (MIDIKnob& knob : midi_knobs) {
+	for (int32_t k = 0; k < midiKnobArray.getNumElements(); k++) {
+		MIDIKnob* knob = midiKnobArray.getElement(k);
 
 		// If this is the knob...
-		if (knob.midiInput.equalsNoteOrCC(&cable, channel, ccNumber)) {
+		if (knob->midiInput.equalsNoteOrCC(fromDevice, channel, ccNumber)) {
 
 			messageUsed = true;
 
 			// See if this message is evidence that the knob is not "relative"
 			if (value >= 16 && value < 112) {
-				knob.relative = false;
+				knob->relative = false;
 			}
 
 			int32_t modPos = 0;
@@ -1111,8 +1120,7 @@ bool ModControllableAudio::offerReceivedCCToLearnedParamsForClip(MIDICable& cabl
 				    modelStackWithParam->paramCollection->paramValueToKnobPos(currentValue, modelStackWithParam);
 
 				// calculate new knob position based on value received and deluge current value
-				newKnobPos =
-				    MidiTakeover::calculateKnobPos(knobPos, value, &knob, false, CC_NUMBER_NONE, isStepEditing);
+				newKnobPos = MidiTakeover::calculateKnobPos(knobPos, value, knob, false, CC_NUMBER_NONE, isStepEditing);
 
 				// is the cc being received for the same value as the current knob pos? If so, do nothing
 				if (newKnobPos == knobPos) {
@@ -1148,21 +1156,22 @@ bool ModControllableAudio::offerReceivedCCToLearnedParamsForClip(MIDICable& cabl
 }
 
 bool ModControllableAudio::offerReceivedCCToLearnedParamsForSong(
-    MIDICable& cable, uint8_t channel, uint8_t ccNumber, uint8_t value,
+    MIDIDevice* fromDevice, uint8_t channel, uint8_t ccNumber, uint8_t value,
     ModelStackWithThreeMainThings* modelStackWithThreeMainThings) {
 	bool messageUsed = false;
 
 	// For each MIDI knob...
-	for (MIDIKnob& knob : midi_knobs) {
+	for (int32_t k = 0; k < midiKnobArray.getNumElements(); k++) {
+		MIDIKnob* knob = midiKnobArray.getElement(k);
 
 		// If this is the knob...
-		if (knob.midiInput.equalsNoteOrCC(&cable, channel, ccNumber)) {
+		if (knob->midiInput.equalsNoteOrCC(fromDevice, channel, ccNumber)) {
 
 			messageUsed = true;
 
 			// See if this message is evidence that the knob is not "relative"
 			if (value >= 16 && value < 112) {
-				knob.relative = false;
+				knob->relative = false;
 			}
 
 			int32_t modPos = 0;
@@ -1201,8 +1210,7 @@ bool ModControllableAudio::offerReceivedCCToLearnedParamsForSong(
 				    modelStackWithParam->paramCollection->paramValueToKnobPos(currentValue, modelStackWithParam);
 
 				// calculate new knob position based on value received and deluge current value
-				newKnobPos =
-				    MidiTakeover::calculateKnobPos(knobPos, value, &knob, false, CC_NUMBER_NONE, isStepEditing);
+				newKnobPos = MidiTakeover::calculateKnobPos(knobPos, value, knob, false, CC_NUMBER_NONE, isStepEditing);
 
 				// is the cc being received for the same value as the current knob pos? If so, do nothing
 				if (newKnobPos == knobPos) {
@@ -1239,7 +1247,7 @@ bool ModControllableAudio::offerReceivedCCToLearnedParamsForSong(
 }
 
 // Returns true if the message was used by something
-bool ModControllableAudio::offerReceivedPitchBendToLearnedParams(MIDICable& cable, uint8_t channel, uint8_t data1,
+bool ModControllableAudio::offerReceivedPitchBendToLearnedParams(MIDIDevice* fromDevice, uint8_t channel, uint8_t data1,
                                                                  uint8_t data2,
                                                                  ModelStackWithTimelineCounter* modelStack,
                                                                  int32_t noteRowIndex) {
@@ -1247,11 +1255,12 @@ bool ModControllableAudio::offerReceivedPitchBendToLearnedParams(MIDICable& cabl
 	bool messageUsed = false;
 
 	// For each MIDI knob...
-	for (MIDIKnob& knob : midi_knobs) {
+	for (int32_t k = 0; k < midiKnobArray.getNumElements(); k++) {
+		MIDIKnob* knob = midiKnobArray.getElement(k);
 
 		// If this is the knob...
-		if (knob.midiInput.equalsNoteOrCC(&cable, channel,
-		                                  128)) { // I've got 128 representing pitch bend here... why again?
+		if (knob->midiInput.equalsNoteOrCC(fromDevice, channel,
+		                                   128)) { // I've got 128 representing pitch bend here... why again?
 
 			messageUsed = true;
 
@@ -1311,9 +1320,9 @@ void ModControllableAudio::beginStutter(ParamManagerForTimeline* paramManager) {
 	}
 }
 
-void ModControllableAudio::processStutter(std::span<StereoSample> buffer, ParamManager* paramManager) {
+void ModControllableAudio::processStutter(StereoSample* buffer, int32_t numSamples, ParamManager* paramManager) {
 	if (stutterer.isStuttering(this)) {
-		stutterer.processStutter(buffer, paramManager, currentSong->getInputTickMagnitude(),
+		stutterer.processStutter(buffer, numSamples, paramManager, currentSong->getInputTickMagnitude(),
 		                         playbackHandler.getTimePerInternalTickInverse());
 	}
 }
@@ -1503,47 +1512,85 @@ bool ModControllableAudio::setModFXType(ModFXType newType) {
 // whichKnob is either which physical mod knob, or which MIDI CC code.
 // For mod knobs, supply midiChannel as 255
 // Returns false if fail due to insufficient RAM.
-bool ModControllableAudio::learnKnob(MIDICable* cable, ParamDescriptor paramDescriptor, uint8_t whichKnob,
+bool ModControllableAudio::learnKnob(MIDIDevice* fromDevice, ParamDescriptor paramDescriptor, uint8_t whichKnob,
                                      uint8_t modKnobMode, uint8_t midiChannel, Song* song) {
+
+	bool overwroteExistingKnob = false;
+
 	// If a mod knob
 	if (midiChannel >= 16) {
 		return false;
+
+		// TODO: make function not virtual after this changed
+
+		/*
+		// If that knob was patched to something else...
+		overwroteExistingKnob = (modKnobs[modKnobMode][whichKnob].s != s || modKnobs[modKnobMode][whichKnob].p != p);
+
+		modKnobs[modKnobMode][whichKnob].s = s;
+		modKnobs[modKnobMode][whichKnob].p = p;
+		*/
 	}
 
-	// Was there a MIDI knob already set to control this thing?
-	auto result = std::ranges::find_if(midi_knobs, [&](const MIDIKnob& knob) -> bool {
-		return knob.midiInput.equalsNoteOrCC(cable, midiChannel, whichKnob) && paramDescriptor == knob.paramDescriptor;
-	});
+	// If a MIDI knob
+	else {
 
-	try {
-		MIDIKnob& knob = result != midi_knobs.end()
-		                     ? *result                    // If it already exists, use that one
-		                     : midi_knobs.emplace_back(); // If it doesn't exist, create a new one
-		knob.midiInput.noteOrCC = whichKnob;
-		knob.midiInput.channelOrZone = midiChannel;
-		knob.midiInput.cable = cable;
-		knob.paramDescriptor = paramDescriptor;
-		knob.relative = (whichKnob != 128); // Guess that it's relative, unless this is a pitch-bend "knob"
-		return true;
+		MIDIKnob* knob;
 
-	} catch (...) {
-		return false;
+		// Was this MIDI knob already set to control this thing?
+		for (int32_t k = 0; k < midiKnobArray.getNumElements(); k++) {
+			knob = midiKnobArray.getElement(k);
+			if (knob->midiInput.equalsNoteOrCC(fromDevice, midiChannel, whichKnob)
+			    && paramDescriptor == knob->paramDescriptor) {
+				// overwroteExistingKnob = (midiKnobs[k].s != s || midiKnobs[k].p != p);
+				goto midiKnobFound;
+			}
+		}
+
+		// Or if we're here, it doesn't already exist, so find an unused MIDIKnob
+		knob = midiKnobArray.insertKnobAtEnd();
+		if (!knob) {
+			return false;
+		}
+
+midiKnobFound:
+		knob->midiInput.noteOrCC = whichKnob;
+		knob->midiInput.channelOrZone = midiChannel;
+		knob->midiInput.device = fromDevice;
+		knob->paramDescriptor = paramDescriptor;
+		knob->relative = (whichKnob != 128); // Guess that it's relative, unless this is a pitch-bend "knob"
 	}
+
+	if (overwroteExistingKnob) {
+		ensureInaccessibleParamPresetValuesWithoutKnobsAreZero(song);
+	}
+
+	return true;
 }
 
 // Returns whether anything was found to unlearn
 bool ModControllableAudio::unlearnKnobs(ParamDescriptor paramDescriptor, Song* song) {
+	bool anythingFound = false;
+
 	// I've deactivated the unlearning of mod knobs, mainly because, if you want to unlearn a MIDI knob, you might not
 	// want to also deactivate a mod knob to the same param at the same time
-	size_t erased = std::erase_if(midi_knobs, [&](const MIDIKnob& knob) -> bool {
-		return knob.paramDescriptor == paramDescriptor; //<
-	});
 
-	if (erased > 0) {
+	for (int32_t k = 0; k < midiKnobArray.getNumElements();) {
+		MIDIKnob* knob = midiKnobArray.getElement(k);
+		if (knob->paramDescriptor == paramDescriptor) {
+			anythingFound = true;
+			midiKnobArray.deleteAtIndex(k);
+		}
+		else {
+			k++;
+		}
+	}
+
+	if (anythingFound) {
 		ensureInaccessibleParamPresetValuesWithoutKnobsAreZero(song);
 	}
 
-	return erased > 0;
+	return anythingFound;
 }
 
 void ModControllableAudio::displayFilterSettings(bool on, FilterType currentFilterType) {

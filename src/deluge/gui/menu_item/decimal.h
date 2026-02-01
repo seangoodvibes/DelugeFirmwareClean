@@ -37,7 +37,7 @@ protected:
 	[[nodiscard]] virtual int32_t getDefaultEditPos() const { return 2; }
 	[[nodiscard]] virtual int32_t getNumberEditSize();
 
-	void drawPixelsForOled() override;
+	virtual void drawPixelsForOled() override;
 
 	// 7Seg Only
 	virtual void drawActualValue(bool justDidHorizontalScroll = false);

@@ -24,8 +24,8 @@ class ContextMenu;
 class SaveSongUI final : public SaveUI {
 public:
 	SaveSongUI();
-	bool opened() override;
-	void focusRegained() override;
+	bool opened();
+	void focusRegained();
 	// void selectEncoderAction(int8_t offset);
 	bool performSave(bool mayOverwrite = false) override;
 	bool collectingSamples;

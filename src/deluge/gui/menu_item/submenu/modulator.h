@@ -15,6 +15,7 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
+#include "gui/menu_item/submenu_referring_to_one_thing.h"
 #include "processing/sound/sound.h"
 
 namespace deluge::gui::menu_item::submenu {
@@ -22,7 +23,7 @@ class Modulator final : public HorizontalMenu {
 public:
 	using HorizontalMenu::HorizontalMenu;
 
-	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) override {
+	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) {
 		Sound* sound = static_cast<Sound*>(modControllable);
 		return (sound->synthMode == SynthMode::FM);
 	}

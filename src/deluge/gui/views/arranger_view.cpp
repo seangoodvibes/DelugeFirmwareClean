@@ -111,6 +111,7 @@ void ArrangerView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas)
 		else {
 			stemExport.displayStemExportProgressOLED(StemExportType::TRACK);
 		}
+		return;
 	}
 	else if (currentUIMode == UI_MODE_HOLDING_ARRANGEMENT_ROW_AUDITION) {
 		Output* output = outputsOnScreen[yPressedEffective];
@@ -708,7 +709,7 @@ ModelStackWithNoteRow* ArrangerView::getNoteRowForAudition(ModelStack* modelStac
 		}
 	}
 	else {
-		modelStackWithNoteRow = modelStackWithTimelineCounter->addNoteRow(0, nullptr);
+		modelStackWithNoteRow = modelStackWithTimelineCounter->addNoteRow(0, NULL);
 	}
 
 	return modelStackWithNoteRow;
@@ -812,34 +813,37 @@ void ArrangerView::endAudition(Output* output, bool evenIfPlaying) {
 
 // Loads from file, etc - doesn't truly "create"
 Instrument* ArrangerView::createNewInstrument(OutputType newOutputType, bool* instrumentAlreadyInSong) {
-	Error error = Browser::currentDir.set(getInstrumentFolder(newOutputType));
-	if (error != Error::NONE) {
-		display->displayError(error);
+	ReturnOfConfirmPresetOrNextUnlaunchedOne result{};
+
+	result.error = Browser::currentDir.set(getInstrumentFolder(newOutputType));
+	if (result.error != Error::NONE) {
+		display->displayError(result.error);
 		return nullptr;
 	}
 
-	FileItem* fileItem = D_TRY_CATCH(loadInstrumentPresetUI.findAnUnlaunchedPresetIncludingWithinSubfolders(
-	                                     currentSong, newOutputType, Availability::INSTRUMENT_UNUSED),
-	                                 error, {
-		                                 display->displayError(error);
-		                                 return nullptr;
-	                                 });
+	result = loadInstrumentPresetUI.findAnUnlaunchedPresetIncludingWithinSubfolders(currentSong, newOutputType,
+	                                                                                Availability::INSTRUMENT_UNUSED);
+	if (result.error != Error::NONE) {
+		display->displayError(result.error);
+		return nullptr;
+	}
 
-	Instrument* newInstrument = fileItem->instrument;
-	bool isHibernating = newInstrument && !fileItem->instrumentAlreadyInSong;
-	*instrumentAlreadyInSong = newInstrument && fileItem->instrumentAlreadyInSong;
+	Instrument* newInstrument = result.fileItem->instrument;
+	bool isHibernating = newInstrument && !result.fileItem->instrumentAlreadyInSong;
+	*instrumentAlreadyInSong = newInstrument && result.fileItem->instrumentAlreadyInSong;
 
 	if (!newInstrument) {
 		String newPresetName;
-		fileItem->getDisplayNameWithoutExtension(&newPresetName);
-		error = StorageManager::loadInstrumentFromFile(currentSong, nullptr, newOutputType, false, &newInstrument,
-		                                               &fileItem->filePointer, &newPresetName, &Browser::currentDir);
+		result.fileItem->getDisplayNameWithoutExtension(&newPresetName);
+		result.error =
+		    StorageManager::loadInstrumentFromFile(currentSong, NULL, newOutputType, false, &newInstrument,
+		                                           &result.fileItem->filePointer, &newPresetName, &Browser::currentDir);
 	}
 
 	Browser::emptyFileItems();
 
-	if (error != Error::NONE) {
-		display->displayError(error);
+	if (result.error != Error::NONE) {
+		display->displayError(result.error);
 		return nullptr;
 	}
 
@@ -986,7 +990,7 @@ ActionResult ArrangerView::handleEditPadAction(int32_t x, int32_t y, int32_t vel
 	Output* output = outputsOnScreen[y];
 
 	if (currentUIMode == UI_MODE_HOLDING_ARRANGEMENT_ROW_AUDITION) {
-		if (velocity) {
+		if (velocity != 0) {
 			// NAME shortcut
 			if (x == 11 && y == 5) {
 				Output* output = outputsOnScreen[yPressedEffective];
@@ -1015,7 +1019,7 @@ ActionResult ArrangerView::handleStatusPadAction(int32_t y, int32_t velocity, UI
 		return ActionResult::DEALT_WITH;
 	}
 
-	if (velocity) {
+	if (velocity != 0) {
 		uint32_t rowsToRedraw = 1 << y;
 
 		switch (currentUIMode) {
@@ -1147,7 +1151,7 @@ ActionResult ArrangerView::handleAuditionPadAction(int32_t y, int32_t velocity, 
 	case UI_MODE_MIDI_LEARN:
 		if (output) {
 			if (output->type == OutputType::AUDIO) {
-				if (velocity) {
+				if (velocity != 0) {
 					view.endMIDILearn();
 					context_menu::audioInputSelector.audioOutput = (AudioOutput*)output;
 					context_menu::audioInputSelector.setupAndCheckAvailability();
@@ -1501,7 +1505,7 @@ ClipInstance* ArrangerView::createClipInstance(Output* output, int32_t y, int32_
 		action->recordClipInstanceExistenceChange(output, clipInstance, ExistenceChangeType::CREATE);
 	}
 
-	arrangement.rowEdited(output, clipInstance->pos, clipInstance->pos + clipInstance->length, nullptr, clipInstance);
+	arrangement.rowEdited(output, clipInstance->pos, clipInstance->pos + clipInstance->length, NULL, clipInstance);
 
 	uiNeedsRendering(this, 1 << y, 0);
 
@@ -1613,8 +1617,8 @@ void ArrangerView::adjustClipInstanceLength(Output* output, int32_t x, int32_t y
 			Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
 
 			clipInstance->change(action, output, clipInstance->pos, newLength, clipInstance->clip);
-			arrangement.rowEdited(output, clipInstance->pos + oldLength, clipInstance->pos + clipInstance->length,
-			                      nullptr, clipInstance);
+			arrangement.rowEdited(output, clipInstance->pos + oldLength, clipInstance->pos + clipInstance->length, NULL,
+			                      clipInstance);
 		}
 	}
 
@@ -1632,7 +1636,7 @@ void ArrangerView::deleteClipInstance(Output* output, ClipInstance* clipInstance
 	view.setActiveModControllableTimelineCounter(currentSong);
 
 	arrangement.rowEdited(output, clipInstance->pos, clipInstance->pos + clipInstance->length, clipInstance->clip,
-	                      nullptr);
+	                      NULL);
 
 	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
 	deleteClipInstance(output, pressedClipInstanceIndex, clipInstance, action);
@@ -1677,7 +1681,7 @@ void ArrangerView::createNewClipForClipInstance(Output* output, ClipInstance* cl
 		error = ((AudioClip*)newClip)->setOutput(modelStack, output);
 	}
 	else {
-		error = ((InstrumentClip*)newClip)->setInstrument((Instrument*)output, currentSong, nullptr);
+		error = ((InstrumentClip*)newClip)->setInstrument((Instrument*)output, currentSong, NULL);
 	}
 
 	if (error != Error::NONE) {
@@ -1710,7 +1714,7 @@ void ArrangerView::createNewClipForClipInstance(Output* output, ClipInstance* cl
 
 	clipInstance->change(action, output, clipInstance->pos, clipInstance->length, newClip);
 
-	arrangement.rowEdited(output, clipInstance->pos, clipInstance->pos + clipInstance->length, nullptr, clipInstance);
+	arrangement.rowEdited(output, clipInstance->pos, clipInstance->pos + clipInstance->length, NULL, clipInstance);
 }
 
 /// called from ArrangerView::editPadAction
@@ -1911,7 +1915,7 @@ void ArrangerView::transitionToClipView(ClipInstance* clipInstance) {
 	PadLEDs::sendOutSidebarColours(); // They'll have been cleared by the first explode render
 
 	// Hook point for specificMidiDevice
-	iterateAndCallSpecificDeviceHook(MIDICableUSBHosted::Hook::HOOK_ON_TRANSITION_TO_CLIP_VIEW);
+	iterateAndCallSpecificDeviceHook(MIDIDeviceUSBHosted::Hook::HOOK_ON_TRANSITION_TO_CLIP_VIEW);
 }
 
 // Returns false if error
@@ -2015,7 +2019,7 @@ bool ArrangerView::transitionToArrangementEditor() {
 	doingAutoScrollNow = false; // May get changed back at new scroll pos soon
 
 	// Hook point for specificMidiDevice
-	iterateAndCallSpecificDeviceHook(MIDICableUSBHosted::Hook::HOOK_ON_TRANSITION_TO_ARRANGER_VIEW);
+	iterateAndCallSpecificDeviceHook(MIDIDeviceUSBHosted::Hook::HOOK_ON_TRANSITION_TO_ARRANGER_VIEW);
 
 	return true;
 }
@@ -2102,7 +2106,7 @@ itsInvalid:
 	int32_t length = clipInstance->length;
 
 	if (clip) {
-		arrangement.rowEdited(pressedClipInstanceOutput, clipInstance->pos, clipInstance->pos + length, clip, nullptr);
+		arrangement.rowEdited(pressedClipInstanceOutput, clipInstance->pos, clipInstance->pos + length, clip, NULL);
 	}
 
 	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
@@ -2146,8 +2150,7 @@ itsInvalid:
 	}
 
 	if (clip) {
-		arrangement.rowEdited(newOutputToDragInto, clipInstance->pos, clipInstance->pos + length, nullptr,
-		                      clipInstance);
+		arrangement.rowEdited(newOutputToDragInto, clipInstance->pos, clipInstance->pos + length, NULL, clipInstance);
 	}
 
 	pressedClipInstanceXScrollWhenLastInValidPosition = xScroll;
@@ -2169,7 +2172,7 @@ uint32_t ArrangerView::doActualRender(int32_t xScroll, uint32_t xZoom, uint32_t 
 
 	for (int32_t yDisplay = 0; yDisplay < kDisplayHeight; yDisplay++) {
 		if (whichRows & (1 << yDisplay)) {
-			uint8_t* occupancyMaskThisRow = nullptr;
+			uint8_t* occupancyMaskThisRow = NULL;
 			if (occupancyMask) {
 				occupancyMaskThisRow = occupancyMask[yDisplay];
 			}
@@ -2500,7 +2503,7 @@ void ArrangerView::selectEncoderAction(int8_t offset) {
 		// Notify the arrangement that the existing clip will be removed
 		if (clipInstance->clip) {
 			arrangement.rowEdited(output, clipInstance->pos, clipInstance->pos + clipInstance->length,
-			                      clipInstance->clip, nullptr);
+			                      clipInstance->clip, NULL);
 		}
 
 		int32_t newLength;
@@ -2532,8 +2535,7 @@ void ArrangerView::selectEncoderAction(int8_t offset) {
 		Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
 		clipInstance->change(action, output, clipInstance->pos, newLength, newClip);
 		// notify the arrangement that this clip instance will be added
-		arrangement.rowEdited(output, clipInstance->pos, clipInstance->pos + clipInstance->length, nullptr,
-		                      clipInstance);
+		arrangement.rowEdited(output, clipInstance->pos, clipInstance->pos + clipInstance->length, NULL, clipInstance);
 
 		interactWithClipInstance(output, yPressedEffective, clipInstance);
 
@@ -2653,7 +2655,7 @@ cant:
 	oldOutput->cutAllSound();
 
 	AudioOutput* newOutput;
-	Clip* newClip = nullptr;
+	Clip* newClip = NULL;
 
 	// If the old Output had a Clip that we're going to replace too...
 	if (instrumentClip) {
@@ -3003,7 +3005,7 @@ ActionResult ArrangerView::verticalScrollOneSquare(int32_t direction) {
 		output = outputsOnScreen[yPressedEffective];
 
 		if (direction >= 0) { // Up
-			if (output->next == nullptr) {
+			if (output->next == NULL) {
 				return ActionResult::DEALT_WITH;
 			}
 		}
@@ -3066,17 +3068,10 @@ ActionResult ArrangerView::verticalEncoderAction(int32_t offset, bool inCardRout
 
 	if (Buttons::isButtonPressed(deluge::hid::button::Y_ENC)) {
 		if (currentUIMode == UI_MODE_NONE) {
-			if (Buttons::isShiftButtonPressed()) {
-				currentSong->adjustMasterTransposeInterval(offset);
-			}
-			else {
-				currentSong->transpose(offset);
-			}
+			currentSong->commandTranspose(offset);
 		}
-		return ActionResult::DEALT_WITH;
 	}
-
-	if (isUIModeWithinRange(verticalEncoderUIModes)) {
+	else if (isUIModeWithinRange(verticalEncoderUIModes)) {
 		if (inCardRoutine && !allowSomeUserActionsEvenWhenInCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE; // Allow sometimes.
 		}

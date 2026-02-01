@@ -30,8 +30,8 @@ JsonSerializer jWriter;
 String activeDirName;
 const size_t blockBufferMax = 1024;
 const size_t sysexBufferMax = blockBufferMax + 256;
-uint8_t* writeBlockBuffer = nullptr;
-uint8_t* readBlockBuffer = nullptr;
+uint8_t* writeBlockBuffer = NULL;
+uint8_t* readBlockBuffer = NULL;
 const uint32_t MAX_OPEN_FILES = 4;
 
 struct FILdata {
@@ -53,11 +53,9 @@ PLACE_SDRAM_BSS FILdata openFiles[MAX_OPEN_FILES];
 const int MaxSysExLength = 1024;
 
 struct SysExDataEntry {
-	MIDICable& cable;
+	MIDIDevice* device;
 	int32_t len;
 	uint8_t data[sysexBufferMax];
-
-	SysExDataEntry(MIDICable& forCable, int32_t newLen) : cable{forCable}, len{newLen} {}
 };
 
 deluge::deque<SysExDataEntry> SysExQ;
@@ -127,13 +125,13 @@ void smSysex::startReply(JsonSerializer& writer, JsonDeserializer& reader) {
 	writer.writeBlock(reply_hdr, sizeof(reply_hdr));
 }
 
-void smSysex::sendMsg(MIDICable& cable, JsonSerializer& writer) {
+void smSysex::sendMsg(MIDIDevice* device, JsonSerializer& writer) {
 	writer.writeByte(0xF7);
 
 	char* bitz = writer.getBufferPtr();
 	int32_t bw = writer.bytesWritten();
-	cable.sendSysex((const uint8_t*)bitz, bw);
-};
+	device->sendSysex((const uint8_t*)bitz, bw);
+}
 
 FILdata* smSysex::openFIL(const char* fPath, int forWrite, uint32_t* fsize, FRESULT* eCode) {
 	FILdata* fp = findEmptyFIL();
@@ -222,7 +220,7 @@ FRESULT smSysex::createPathDirectories(String& path, uint32_t date, uint32_t tim
 	return errCode;
 }
 
-void smSysex::openFile(MIDICable& cable, JsonDeserializer& reader) {
+void smSysex::openFile(MIDIDevice* device, JsonDeserializer& reader) {
 	bool forWrite = false;
 	String path;
 	int32_t rn = 0;
@@ -274,10 +272,10 @@ retry:
 	jWriter.writeAttribute("err", errCode);
 	jWriter.closeTag(true);
 
-	sendMsg(cable, jWriter);
+	sendMsg(device, jWriter);
 }
 
-void smSysex::closeFile(MIDICable& cable, JsonDeserializer& reader) {
+void smSysex::closeFile(MIDIDevice* device, JsonDeserializer& reader) {
 	int32_t fid = 0;
 	char const* tagName;
 	reader.match('{');
@@ -300,10 +298,10 @@ void smSysex::closeFile(MIDICable& cable, JsonDeserializer& reader) {
 	jWriter.writeAttribute("err", errCode);
 	jWriter.closeTag(true);
 
-	sendMsg(cable, jWriter);
+	sendMsg(device, jWriter);
 }
 
-void smSysex::deleteFile(MIDICable& cable, JsonDeserializer& reader) {
+void smSysex::deleteFile(MIDIDevice* device, JsonDeserializer& reader) {
 	FRESULT errCode = FRESULT::FR_OK;
 
 	char const* tagName;
@@ -329,11 +327,11 @@ void smSysex::deleteFile(MIDICable& cable, JsonDeserializer& reader) {
 		jWriter.writeOpeningTag("^delete", false, true);
 		jWriter.writeAttribute("err", errCode);
 		jWriter.closeTag(true);
-		sendMsg(cable, jWriter);
+		sendMsg(device, jWriter);
 	}
 }
 
-void smSysex::createDirectory(MIDICable& cable, JsonDeserializer& reader) {
+void smSysex::createDirectory(MIDIDevice* device, JsonDeserializer& reader) {
 	FRESULT errCode = FRESULT::FR_OK;
 
 	char const* tagName;
@@ -374,11 +372,11 @@ void smSysex::createDirectory(MIDICable& cable, JsonDeserializer& reader) {
 		jWriter.writeAttribute("path", pathVal);
 		jWriter.writeAttribute("err", errCode);
 		jWriter.closeTag(true);
-		sendMsg(cable, jWriter);
+		sendMsg(device, jWriter);
 	}
 }
 
-void smSysex::rename(MIDICable& cable, JsonDeserializer& reader) {
+void smSysex::rename(MIDIDevice* device, JsonDeserializer& reader) {
 	FRESULT errCode = FRESULT::FR_OK;
 
 	char const* tagName;
@@ -413,12 +411,12 @@ void smSysex::rename(MIDICable& cable, JsonDeserializer& reader) {
 		jWriter.writeAttribute("to", toVal);
 		jWriter.writeAttribute("err", errCode);
 		jWriter.closeTag(true);
-		sendMsg(cable, jWriter);
+		sendMsg(device, jWriter);
 	}
 }
 
 // Returns a block of directory entries as a Json array.
-void smSysex::getDirEntries(MIDICable& cable, JsonDeserializer& reader) {
+void smSysex::getDirEntries(MIDIDevice* device, JsonDeserializer& reader) {
 	String path;
 	path.set("/");
 	uint32_t lineOffset = 0;
@@ -501,10 +499,10 @@ errorFound:;
 	jWriter.writeArrayEnding("list", true, false);
 	jWriter.writeAttribute("err", errCode);
 	jWriter.closeTag(true);
-	sendMsg(cable, jWriter);
+	sendMsg(device, jWriter);
 }
 
-void smSysex::readBlock(MIDICable& cable, JsonDeserializer& reader) {
+void smSysex::readBlock(MIDIDevice* device, JsonDeserializer& reader) {
 	char const* tagName;
 	uint32_t addr = 0;
 	uint32_t size = blockBufferMax;
@@ -595,10 +593,10 @@ void smSysex::readBlock(MIDICable& cable, JsonDeserializer& reader) {
 		working[0] = hiBits;
 		jWriter.writeBlock(working, pktSize + 1);
 	}
-	sendMsg(cable, jWriter);
+	sendMsg(device, jWriter);
 }
 
-void smSysex::writeBlock(MIDICable& cable, JsonDeserializer& reader) {
+void smSysex::writeBlock(MIDIDevice* device, JsonDeserializer& reader) {
 	char const* tagName;
 	uint32_t fileId = 0;
 	uint32_t addr = 0;
@@ -661,10 +659,10 @@ void smSysex::writeBlock(MIDICable& cable, JsonDeserializer& reader) {
 	jWriter.writeAttribute("err", errCode);
 	jWriter.closeTag(true);
 
-	sendMsg(cable, jWriter);
+	sendMsg(device, jWriter);
 }
 
-void smSysex::updateTime(MIDICable& cable, JsonDeserializer& reader) {
+void smSysex::updateTime(MIDIDevice* device, JsonDeserializer& reader) {
 
 	FRESULT errCode;
 	char const* tagName;
@@ -704,11 +702,11 @@ void smSysex::updateTime(MIDICable& cable, JsonDeserializer& reader) {
 	jWriter.writeOpeningTag("^utime", false, true);
 	jWriter.writeAttribute("err", errCode);
 	jWriter.closeTag(true);
-	sendMsg(cable, jWriter);
+	sendMsg(device, jWriter);
 }
 
 // A session ID or sid is a number used by clients to keep track of which messages belong to who.
-void smSysex::assignSession(MIDICable& cable, JsonDeserializer& reader) {
+void smSysex::assignSession(MIDIDevice* device, JsonDeserializer& reader) {
 	char const* tagName;
 	String tag;
 	reader.match('{');
@@ -745,14 +743,14 @@ void smSysex::assignSession(MIDICable& cable, JsonDeserializer& reader) {
 	jWriter.writeAttribute("midMin", (sessionNum << SYSEX_SESSION_SHIFT) + 1);
 	jWriter.writeAttribute("midMax", (sessionNum << SYSEX_SESSION_SHIFT) + SYSEX_MSGID_MAX);
 	jWriter.closeTag(true);
-	sendMsg(cable, jWriter);
+	sendMsg(device, jWriter);
 }
 
-void smSysex::doPing(MIDICable& cable, JsonDeserializer& reader) {
+void smSysex::doPing(MIDIDevice* device, JsonDeserializer& reader) {
 	startReply(jWriter, reader);
 	jWriter.writeOpeningTag("^ping", false, true);
 	jWriter.closeTag(true);
-	sendMsg(cable, jWriter);
+	sendMsg(device, jWriter);
 }
 
 uint32_t smSysex::decodeDataFromReader(JsonDeserializer& reader, uint8_t* dest, uint32_t destMax) {
@@ -764,12 +762,14 @@ uint32_t smSysex::decodeDataFromReader(JsonDeserializer& reader, uint8_t* dest, 
 	return amount;
 }
 
-void smSysex::sysexReceived(MIDICable& cable, uint8_t* data, int32_t len) {
+void smSysex::sysexReceived(MIDIDevice* device, uint8_t* data, int32_t len) {
 	if (len < 3) {
 		return;
 	}
 
-	SysExDataEntry& de = SysExQ.emplace_back(cable, len);
+	SysExDataEntry& de = SysExQ.emplace_back();
+	de.device = device;
+	de.len = len;
 	memcpy(de.data, data, len);
 }
 
@@ -791,55 +791,55 @@ void smSysex::handleNextSysEx() {
 	parser.match('{');
 	while (*(tagName = parser.readNextTagOrAttributeName())) {
 		if (!strcmp(tagName, "open")) {
-			openFile(de.cable, parser);
+			openFile(de.device, parser);
 			goto done;
 		}
 		else if (!strcmp(tagName, "close")) {
-			closeFile(de.cable, parser);
+			closeFile(de.device, parser);
 			goto done;
 		}
 		else if (!strcmp(tagName, "dir")) {
-			getDirEntries(de.cable, parser);
+			getDirEntries(de.device, parser);
 			goto done;
 		}
 		else if (!strcmp(tagName, "read")) {
-			readBlock(de.cable, parser);
+			readBlock(de.device, parser);
 			goto done;
 		}
 		else if (!strcmp(tagName, "write")) {
-			writeBlock(de.cable, parser);
+			writeBlock(de.device, parser);
 			goto done; // Already skipped end.
 		}
 		else if (!strcmp(tagName, "delete")) {
-			deleteFile(de.cable, parser);
+			deleteFile(de.device, parser);
 			goto done;
 		}
 		else if (!strcmp(tagName, "mkdir")) {
-			createDirectory(de.cable, parser);
+			createDirectory(de.device, parser);
 			goto done;
 		}
 		else if (!strcmp(tagName, "rename")) {
-			rename(de.cable, parser);
+			rename(de.device, parser);
 			goto done;
 		}
 		else if (!strcmp(tagName, "copy")) {
-			copyFile(de.cable, parser);
+			copyFile(de.device, parser);
 			goto done;
 		}
 		else if (!strcmp(tagName, "move")) {
-			moveFile(de.cable, parser);
+			moveFile(de.device, parser);
 			goto done;
 		}
 		else if (!strcmp(tagName, "utime")) {
-			updateTime(de.cable, parser);
+			updateTime(de.device, parser);
 			goto done;
 		}
 		else if (!strcmp(tagName, "session")) {
-			assignSession(de.cable, parser);
+			assignSession(de.device, parser);
 			goto done;
 		}
 		else if (!strcmp(tagName, "ping")) {
-			doPing(de.cable, parser);
+			doPing(de.device, parser);
 			goto done;
 		}
 		parser.exitTag();
@@ -949,7 +949,7 @@ retry_copy:
 	return errCode;
 }
 
-void smSysex::copyFile(MIDICable& cable, JsonDeserializer& reader) {
+void smSysex::copyFile(MIDIDevice* device, JsonDeserializer& reader) {
 	FileOpParams params;
 
 	if (!parseFileOpParams(reader, params)) {
@@ -964,10 +964,10 @@ void smSysex::copyFile(MIDICable& cable, JsonDeserializer& reader) {
 	jWriter.writeAttribute("to", params.getToPath());
 	jWriter.writeAttribute("err", errCode);
 	jWriter.closeTag(true);
-	sendMsg(cable, jWriter);
+	sendMsg(device, jWriter);
 }
 
-void smSysex::moveFile(MIDICable& cable, JsonDeserializer& reader) {
+void smSysex::moveFile(MIDIDevice* device, JsonDeserializer& reader) {
 	FileOpParams params;
 
 	if (!parseFileOpParams(reader, params)) {
@@ -1023,5 +1023,5 @@ void smSysex::moveFile(MIDICable& cable, JsonDeserializer& reader) {
 	jWriter.writeAttribute("to", params.getToPath());
 	jWriter.writeAttribute("err", errCode);
 	jWriter.closeTag(true);
-	sendMsg(cable, jWriter);
+	sendMsg(device, jWriter);
 }

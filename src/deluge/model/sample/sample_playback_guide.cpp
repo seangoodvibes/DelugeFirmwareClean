@@ -56,7 +56,7 @@ int32_t SamplePlaybackGuide::getFinalClusterIndex(Sample* sample, bool obeyMarke
 		finalBytePos = endPlaybackAtByteNow + sample->byteDepth * sample->numChannels;
 	}
 
-	return finalBytePos >> Cluster::size_magnitude;
+	return finalBytePos >> audioFileManager.clusterSizeMagnitude;
 }
 
 void SamplePlaybackGuide::setupPlaybackBounds(bool reversed) {

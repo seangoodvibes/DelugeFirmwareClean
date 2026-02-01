@@ -41,12 +41,12 @@
 #include <new>
 
 Action::Action(ActionType newActionType) {
-	firstConsequence = nullptr;
-	nextAction = nullptr;
+	firstConsequence = NULL;
+	nextAction = NULL;
 	type = newActionType;
 	openForAdditions = true;
 
-	clipStates = nullptr;
+	clipStates = NULL;
 	numClipStates = 0;
 	creationTime = AudioEngine::audioSampleTimer;
 
@@ -74,7 +74,7 @@ void Action::deleteAllConsequences(int32_t whichQueueActionIn, Song* song, bool 
 		delugeDealloc(toDelete);
 	}
 	if (!destructing) {
-		firstConsequence = nullptr;
+		firstConsequence = NULL;
 	}
 }
 
@@ -93,12 +93,12 @@ Error Action::revert(TimeType time, ModelStack* modelStack) {
 	// record the Consequences involved in doing so, so that this Action can then be reverted in the opposite direction
 	// next time
 	if (type == ActionType::ARRANGEMENT_RECORD) {
-		firstConsequence = nullptr;
+		firstConsequence = NULL;
 		currentSong->clearArrangementBeyondPos(posToClearArrangementFrom, this);
 		time = BEFORE;
 	}
 
-	Consequence* newFirstConsequence = nullptr;
+	Consequence* newFirstConsequence = NULL;
 
 	Error error = Error::NONE;
 
@@ -319,7 +319,7 @@ void Action::updateYScrollClipViewAfter(InstrumentClip* clip) {
 	    != currentSong->sessionClips.getNumElements() + currentSong->arrangementOnlyClips.getNumElements()) {
 		numClipStates = 0;
 		delugeDealloc(clipStates);
-		clipStates = nullptr;
+		clipStates = NULL;
 		D_PRINTLN("discarded clip states");
 		return;
 	}

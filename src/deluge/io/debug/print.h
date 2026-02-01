@@ -19,7 +19,7 @@
 
 #include <cstdint>
 
-class MIDICable;
+class MIDIDevice;
 
 namespace Debug {
 const uint32_t sec = 400000000;
@@ -145,5 +145,5 @@ class AverageVOT {
 	uint32_t t0;
 };
 
-extern MIDICable* midiDebugCable;
+extern MIDIDevice* midiDebugDevice;
 } // namespace Debug

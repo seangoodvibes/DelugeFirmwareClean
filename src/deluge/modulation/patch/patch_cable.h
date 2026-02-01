@@ -19,7 +19,7 @@
 
 #include "modulation/automation/auto_param.h"
 #include "modulation/params/param_descriptor.h"
-#include "util/fixedpoint.h"
+#include "util/functions.h"
 #include <cstdint>
 
 class Sound;
@@ -70,5 +70,5 @@ public:
 	Polarity polarity{Polarity::BIPOLAR};
 	ParamDescriptor destinationParamDescriptor;
 	AutoParam param; // Amounts have to be within +1073741824 and -1073741824
-	int32_t const* rangeAdjustmentPointer = nullptr;
+	int32_t const* rangeAdjustmentPointer;
 };

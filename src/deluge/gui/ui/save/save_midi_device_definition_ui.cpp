@@ -125,7 +125,6 @@ gotError:
 
 	return true;
 }
-#pragma GCC diagnostic pop
 
 bool SaveMidiDeviceDefinitionUI::performSave(bool mayOverwrite) {
 	if (display->have7SEG()) {

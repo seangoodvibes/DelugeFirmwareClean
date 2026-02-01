@@ -275,7 +275,7 @@ gotError:
 	if (shouldReplaceWholeInstrument) {
 		// newInstrument->loadAllSamples(true); // There'll be no samples cos it's new and blank
 		//  This is how we feed a ParamManager into the replaceInstrument() function
-		currentSong->backUpParamManager((ModControllableAudio*)newInstrument->toModControllable(), nullptr,
+		currentSong->backUpParamManager((ModControllableAudio*)newInstrument->toModControllable(), NULL,
 		                                &newParamManager, true);
 		currentSong->replaceInstrument(getCurrentInstrument(), newInstrument, false);
 	}
@@ -285,7 +285,7 @@ gotError:
 		// There'll be no samples cos it's new and blank
 		// TODO: deal with errors
 		Error error = clip->changeInstrument(modelStack, newInstrument, &newParamManager,
-		                                     InstrumentRemoval::DELETE_OR_HIBERNATE_IF_UNUSED, nullptr, false);
+		                                     InstrumentRemoval::DELETE_OR_HIBERNATE_IF_UNUSED, NULL, false);
 
 		currentSong->addOutput(newInstrument);
 	}

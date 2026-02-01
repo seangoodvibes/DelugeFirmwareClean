@@ -38,7 +38,6 @@
 #include "processing/audio_output.h"
 #include "processing/engines/audio_engine.h"
 #include "storage/storage_manager.h"
-#include "util/fixedpoint.h"
 #include <new>
 
 namespace params = deluge::modulation::params;
@@ -50,12 +49,12 @@ extern uint8_t currentlyAccessingCard;
 
 AudioClip::AudioClip() : Clip(ClipType::AUDIO) {
 	overdubsShouldCloneOutput = true;
-	voiceSample = nullptr;
+	voiceSample = NULL;
 	guide.audioFileHolder = &sampleHolder; // It needs to permanently point here
 
 	sampleControls.pitchAndSpeedAreIndependent = true;
 
-	recorder = nullptr;
+	recorder = NULL;
 
 	renderData.xScroll = -1;
 
@@ -126,7 +125,7 @@ void AudioClip::abortRecording() {
 
 	recorder->abort();
 
-	recorder = nullptr;
+	recorder = NULL;
 
 	session.justAbortedSomeLinearRecording();
 
@@ -223,10 +222,6 @@ void AudioClip::finishLinearRecording(ModelStackWithTimelineCounter* modelStack,
 		clear(nullptr, modelStack, true, true);
 	}
 	auto ao = (AudioOutput*)output;
-	// if we're a sampler then turn off monitoring
-	if (ao->mode == AudioOutputMode::sampler) {
-		ao->mode = AudioOutputMode::player;
-	}
 	originalLength = loopLength;
 	sampleHolder.filePath.set(&recorder->sample->filePath);
 	sampleHolder.setAudioFile(recorder->sample, sampleControls.isCurrentlyReversed(), true,
@@ -241,7 +236,7 @@ void AudioClip::finishLinearRecording(ModelStackWithTimelineCounter* modelStack,
 
 	isUnfinishedAutoOverdub = false;
 
-	recorder = nullptr;
+	recorder = NULL;
 
 	name.set(sampleHolder.filePath.get());
 }
@@ -252,7 +247,7 @@ Clip* AudioClip::cloneAsNewOverdub(ModelStackWithTimelineCounter* modelStackOldC
 	if (!clipMemory) {
 ramError:
 		display->displayError(Error::INSUFFICIENT_RAM);
-		return nullptr;
+		return NULL;
 	}
 
 	AudioClip* newClip = new (clipMemory) AudioClip();
@@ -534,7 +529,7 @@ void AudioClip::sampleZoneChanged(ModelStackWithTimelineCounter const* modelStac
 
 int64_t AudioClip::getNumSamplesTilLoop(ModelStackWithTimelineCounter* modelStack) {
 
-	ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(0, nullptr);
+	ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(0, NULL);
 
 	int32_t cutPos = modelStackWithNoteRow->getPosAtWhichPlaybackWillCut();
 	int32_t loopPosWithinClip = std::min(cutPos, loopLength);
@@ -544,8 +539,8 @@ int64_t AudioClip::getNumSamplesTilLoop(ModelStackWithTimelineCounter* modelStac
 	return loopTime - AudioEngine::audioSampleTimer;
 }
 
-void AudioClip::render(ModelStackWithTimelineCounter* modelStack, std::span<q31_t> outputBuffer, int32_t amplitude,
-                       int32_t amplitudeIncrement, int32_t pitchAdjust) {
+void AudioClip::render(ModelStackWithTimelineCounter* modelStack, int32_t* outputBuffer, int32_t numSamples,
+                       int32_t amplitude, int32_t amplitudeIncrement, int32_t pitchAdjust) {
 
 	if (!voiceSample) {
 		return;
@@ -555,7 +550,7 @@ void AudioClip::render(ModelStackWithTimelineCounter* modelStack, std::span<q31_
 
 	// First, if we're still attempting to do a "late start", see if we can do that (perhaps not if relevant audio data
 	// hasn't loaded yet)
-	if (doingLateStart && static_cast<AudioOutput*>(this->output)->envelope.state < EnvelopeStage::FAST_RELEASE) {
+	if (doingLateStart && ((AudioOutput*)output)->envelope.state < EnvelopeStage::FAST_RELEASE) {
 		uint64_t numSamplesIn = guide.getSyncedNumSamplesIn();
 
 		LateStartAttemptStatus result = voiceSample->attemptLateSampleStart(&guide, sample, numSamplesIn);
@@ -727,9 +722,9 @@ justDontTimeStretch:
 		// forgot?) It's perhaps a little bit surprising, but this even works and sounds perfect (you never hear any of
 		// the margin) when time-stretching is happening! Down to about half speed. Below that, you hear some of the
 		// margin.
-		if (static_cast<AudioOutput*>(this->output)->envelope.state < EnvelopeStage::FAST_RELEASE) {
+		if (((AudioOutput*)output)->envelope.state < EnvelopeStage::FAST_RELEASE) {
 
-			ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(0, nullptr);
+			ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(0, NULL);
 
 			int32_t cutPos = modelStackWithNoteRow->getPosAtWhichPlaybackWillCut();
 			if (cutPos < 2147483647) {
@@ -740,7 +735,7 @@ justDontTimeStretch:
 				int32_t timeTilLoop = loopTime - AudioEngine::audioSampleTimer;
 
 				if (timeTilLoop < 1024) {
-					static_cast<AudioOutput*>(this->output)
+					((AudioOutput*)output)
 					    ->envelope.unconditionalRelease(EnvelopeStage::FAST_RELEASE, 8192); // Let's make it extra fast?
 				}
 			}
@@ -761,8 +756,8 @@ justDontTimeStretch:
 	{
 		LoopType loopingType = getLoopingType(modelStack);
 
-		stillActive = voiceSample->render(&guide, outputBuffer.data(), outputBuffer.size(), sample, sample->numChannels,
-		                                  loopingType, phaseIncrement, timeStretchRatio, amplitude, amplitudeIncrement,
+		stillActive = voiceSample->render(&guide, outputBuffer, numSamples, sample, sample->numChannels, loopingType,
+		                                  phaseIncrement, timeStretchRatio, amplitude, amplitudeIncrement,
 		                                  sampleControls.getInterpolationBufferSize(phaseIncrement),
 		                                  sampleControls.interpolationMode, 1);
 	}
@@ -801,7 +796,7 @@ void AudioClip::unassignVoiceSample(bool wontBeUsedAgain) {
 	if (voiceSample) {
 		voiceSample->beenUnassigned(wontBeUsedAgain);
 		AudioEngine::voiceSampleUnassigned(voiceSample);
-		voiceSample = nullptr;
+		voiceSample = NULL;
 	}
 }
 
@@ -881,7 +876,7 @@ void AudioClip::posReachedEnd(ModelStackWithTimelineCounter* modelStack) {
 		Clip* newClip = (Clip*)modelStack->getTimelineCounter();
 
 		newClip->beingRecordedFromClip = beingRecordedFromClip;
-		beingRecordedFromClip = nullptr;
+		beingRecordedFromClip = NULL;
 
 		newClip->section = 255;
 
@@ -944,7 +939,7 @@ doNormal:
 				goto doNormal; // If out of RAM, leave ParamManager behind
 			}
 
-			song->backUpParamManager((ModControllableAudio*)output->toModControllable(), nullptr, &newParamManager);
+			song->backUpParamManager((ModControllableAudio*)output->toModControllable(), NULL, &newParamManager);
 			// Obscure bug fixed, Oct 2022. Previously, we filed it away under not just the ModControllable, but also
 			// this Clip. Perhaps that's still theoretically what we'd like to do? But, it caused an E170 because when
 			// we do a song swap and call Song::deleteSoundsWhichWontSound(), that calls
@@ -954,7 +949,7 @@ doNormal:
 	}
 
 	if (!shouldRetainLinksToOutput) {
-		output = nullptr;
+		output = NULL;
 	}
 }
 
@@ -1009,8 +1004,8 @@ bool AudioClip::renderAsSingleRow(ModelStackWithTimelineCounter* modelStack, Tim
 
 	Sample* sample;
 	if (recorder) {
-		sample = ((recorder->status == RecorderStatus::ABORTED || recorder->reachedMaxFileSize) ? nullptr
-		                                                                                        : recorder->sample);
+		sample =
+		    ((recorder->status == RecorderStatus::ABORTED || recorder->reachedMaxFileSize) ? NULL : recorder->sample);
 	}
 	else {
 		sample = ((Sample*)sampleHolder.audioFile);
@@ -1237,7 +1232,7 @@ Error AudioClip::changeOutput(ModelStackWithTimelineCounter* modelStack, Output*
 Error AudioClip::setOutput(ModelStackWithTimelineCounter* modelStack, Output* newOutput,
                            AudioClip* favourClipForCloningParamManager) {
 	output = newOutput;
-	Error error = solicitParamManager(modelStack->song, nullptr, favourClipForCloningParamManager);
+	Error error = solicitParamManager(modelStack->song, NULL, favourClipForCloningParamManager);
 	if (error != Error::NONE) {
 		return error;
 	}
@@ -1265,7 +1260,7 @@ void AudioClip::quantizeLengthForArrangementRecording(ModelStackWithTimelineCoun
 	int32_t oldLength = loopLength;
 	loopLength = suggestedLength;
 	originalLength = loopLength;
-	lengthChanged(modelStack, oldLength, nullptr);
+	lengthChanged(modelStack, oldLength, NULL);
 }
 
 bool AudioClip::currentlyScrollableAndZoomable() {
@@ -1298,7 +1293,7 @@ void AudioClip::clear(Action* action, ModelStackWithTimelineCounter* modelStack,
 			}
 
 			sampleHolder.filePath.clear();
-			sampleHolder.setAudioFile(nullptr);
+			sampleHolder.setAudioFile(NULL);
 			name.set("");
 		}
 

@@ -55,6 +55,12 @@
 
 #define PITCH_DETECT_DEBUG_LEVEL 0
 
+// this is the owning raw pointer annotation used by clang tidy
+namespace gsl {
+template <typename T>
+using owner = T;
+}
+
 // Constants for the char value of the flat(♭) accidental glyph
 #define FLAT_CHAR_STR "\x81"
 #define FLAT_CHAR 0x81u
@@ -230,10 +236,10 @@ enum class UIType : uint8_t {
 	NONE = 255,
 };
 
-enum class AutomationSubType : uint8_t {
-	ARRANGER,
-	INSTRUMENT,
-	AUDIO,
+// used for determining the active mod controllable context for a UI
+enum class UIModControllableContext : uint8_t {
+	SONG,
+	CLIP,
 	NONE = 255,
 };
 
@@ -774,6 +780,16 @@ constexpr int32_t kDifferenceLPFPoles = 2;
 
 constexpr int32_t kInterpolationMaxNumSamples = 16;
 constexpr int32_t kInterpolationMaxNumSamplesMagnitude = 4;
+
+enum class ClusterType {
+	EMPTY,
+	Sample,
+	GENERAL_MEMORY,
+	SAMPLE_CACHE,
+	PERC_CACHE_FORWARDS,
+	PERC_CACHE_REVERSED,
+	OTHER,
+};
 
 enum PlayHead {
 	PLAY_HEAD_OLDER,

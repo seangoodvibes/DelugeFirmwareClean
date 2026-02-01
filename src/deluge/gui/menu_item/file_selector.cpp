@@ -27,8 +27,13 @@
 #include "model/clip/clip.h"
 #include "model/song/song.h"
 #include "processing/sound/sound.h"
-#include "storage/audio/audio_file.h"
-#include "storage/multi_range/multi_range.h"
+#include "submenu.h"
+#include "util/functions.h"
+
+#include <hid/buttons.h>
+#include <model/clip/audio_clip.h>
+#include <storage/audio/audio_file.h>
+#include <storage/multi_range/multi_range.h>
 
 namespace deluge::gui::menu_item {
 

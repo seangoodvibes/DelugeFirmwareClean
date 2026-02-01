@@ -74,7 +74,7 @@ extern bool allowResyncingDuringClipLengthChange;
 // Check newLength valid before calling this
 Action* ClipView::lengthenClip(int32_t newLength) {
 
-	Action* action = nullptr;
+	Action* action = NULL;
 
 	// If the last action was a shorten, undo it
 	bool undoing = (actionLogger.firstAction[BEFORE] && actionLogger.firstAction[BEFORE]->openForAdditions
@@ -123,7 +123,7 @@ Action* ClipView::lengthenClip(int32_t newLength) {
 // Check newLength valid before calling this
 Action* ClipView::shortenClip(int32_t newLength) {
 
-	Action* action = nullptr;
+	Action* action = NULL;
 
 	// If we are in middle of pasting Pattern ACtion -> Resize is part of preview Pattern
 	if (actionLogger.firstAction[BEFORE]->type == ActionType::PATTERN_PASTE) {
@@ -168,7 +168,7 @@ ActionResult ClipView::horizontalEncoderAction(int32_t offset) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
 
-		Action* action = nullptr;
+		Action* action = NULL;
 
 		uint32_t newLength = changeClipLength(offset, oldLength, action);
 

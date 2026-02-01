@@ -44,20 +44,20 @@ constexpr uint32_t kGridHeight = kDisplayHeight;
 class SessionView final : public ClipNavigationTimelineView {
 public:
 	SessionView();
-	bool getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) override;
-	bool opened() override;
-	void focusRegained() override;
+	bool getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows);
+	bool opened();
+	void focusRegained();
 
 	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
 	ActionResult clipCreationButtonPressed(hid::Button i, bool on, bool routine);
-	ActionResult padAction(int32_t x, int32_t y, int32_t velocity) override;
-	ActionResult horizontalEncoderAction(int32_t offset) override;
-	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine) override;
+	ActionResult padAction(int32_t x, int32_t y, int32_t velocity);
+	ActionResult horizontalEncoderAction(int32_t offset);
+	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine);
 	bool renderSidebar(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
-	                   uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth]) override;
+	                   uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth]);
 	void removeClip(Clip* clip);
 	void redrawClipsOnScreen(bool doRender = true);
-	uint32_t getMaxZoom() override;
+	uint32_t getMaxZoom();
 	void cloneClip(uint8_t yDisplayFrom, uint8_t yDisplayTo);
 	bool renderRow(ModelStack* modelStack, uint8_t yDisplay, RGB thisImage[kDisplayWidth + kSideBarWidth],
 	               uint8_t thisOccupancyMask[kDisplayWidth + kSideBarWidth], bool drawUndefinedArea = true);
@@ -70,33 +70,33 @@ public:
 	int32_t getClipPlaceOnScreen(Clip* clip);
 	void drawStatusSquare(uint8_t yDisplay, RGB thisImage[]);
 	void drawSectionSquare(uint8_t yDisplay, RGB thisImage[]);
-	bool calculateZoomPinSquares(uint32_t oldScroll, uint32_t newScroll, uint32_t newZoom, uint32_t oldZoom) override;
-	uint32_t getMaxLength() override;
-	bool setupScroll(uint32_t oldScroll) override;
+	bool calculateZoomPinSquares(uint32_t oldScroll, uint32_t newScroll, uint32_t newZoom, uint32_t oldZoom);
+	uint32_t getMaxLength();
+	bool setupScroll(uint32_t oldScroll);
 	uint32_t getClipLocalScroll(Clip* loopable, uint32_t overviewScroll, uint32_t xZoom);
 	void flashPlayRoutine();
 
-	void modEncoderButtonAction(uint8_t whichModEncoder, bool on) override;
-	void modButtonAction(uint8_t whichButton, bool on) override;
-	void selectEncoderAction(int8_t offset) override;
-	ActionResult timerCallback() override;
-	void noteRowChanged(InstrumentClip* clip, NoteRow* noteRow) override;
+	void modEncoderButtonAction(uint8_t whichModEncoder, bool on);
+	void modButtonAction(uint8_t whichButton, bool on);
+	void selectEncoderAction(int8_t offset);
+	ActionResult timerCallback();
+	void noteRowChanged(InstrumentClip* clip, NoteRow* noteRow);
 	void setLedStates();
 	void editNumRepeatsTilLaunch(int32_t offset);
-	uint32_t getGreyedOutRowsNotRepresentingOutput(Output* output) override;
+	uint32_t getGreyedOutRowsNotRepresentingOutput(Output* output);
 	bool renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
-	                    uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], bool drawUndefinedArea = true) override;
-	void midiLearnFlash() override;
+	                    uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], bool drawUndefinedArea = true);
+	void midiLearnFlash();
 
-	void transitionToViewForClip(Clip* clip = nullptr);
+	void transitionToViewForClip(Clip* clip = NULL);
 	void transitionToSessionView();
 	void finishedTransitioningHere();
-	void playbackEnded() override;
-	void clipNeedsReRendering(Clip* clip) override;
-	void sampleNeedsReRendering(Sample* sample) override;
+	void playbackEnded();
+	void clipNeedsReRendering(Clip* clip);
+	void sampleNeedsReRendering(Sample* sample);
 	Clip* getClipOnScreen(int32_t yDisplay);
 	Output* getOutputFromPad(int32_t x, int32_t y);
-	void modEncoderAction(int32_t whichModEncoder, int32_t offset) override;
+	void modEncoderAction(int32_t whichModEncoder, int32_t offset);
 	ActionResult verticalScrollOneSquare(int32_t direction);
 
 	void renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) override;
@@ -130,6 +130,7 @@ public:
 
 	// ui
 	UIType getUIType() override { return UIType::SESSION; }
+	UIModControllableContext getUIModControllableContext() override { return UIModControllableContext::SONG; }
 
 	Clip* createNewClip(OutputType outputType, int32_t yDisplay);
 	bool createClip{false};
@@ -278,9 +279,6 @@ private:
 			gridModeSelected = SessionGridModeEdit;
 			break;
 		}
-		// explicit fallthrough cases
-		case GridDefaultActiveModeSelection: // handled outside
-		case GridDefaultActiveModeMaxElement:;
 		}
 	}
 

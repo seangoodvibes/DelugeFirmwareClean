@@ -65,18 +65,18 @@ Sample::Sample()
 	audioDataLengthBytes = 0;
 	audioDataStartPosBytes = 0;
 	lengthInSamples = 0;
-	rawDataFormat = RawDataFormat::NATIVE;
+	rawDataFormat = RAW_DATA_FINE;
 	midiNote = MIDI_NOTE_UNSET;
 	partOfFolderBeingLoaded = false;
 
 	minValueFound = 2147483647;
 	maxValueFound = -2147483648;
 
-	percCacheMemory[0] = nullptr;
-	percCacheMemory[1] = nullptr;
+	percCacheMemory[0] = NULL;
+	percCacheMemory[1] = NULL;
 
-	percCacheClusters[0] = nullptr;
-	percCacheClusters[1] = nullptr;
+	percCacheClusters[0] = NULL;
+	percCacheClusters[1] = NULL;
 
 	fileLoopStartSamples = 0;
 	fileLoopEndSamples = 0;
@@ -121,7 +121,7 @@ void Sample::deletePercCache(bool beingDestructed) {
 		if (percCacheMemory[reversed]) {
 			delugeDealloc(percCacheMemory[reversed]);
 			if (!beingDestructed) {
-				percCacheMemory[reversed] = nullptr;
+				percCacheMemory[reversed] = NULL;
 			}
 		}
 
@@ -135,7 +135,7 @@ void Sample::deletePercCache(bool beingDestructed) {
 						FREEZE_WITH_ERROR("E137");
 					}
 
-					percCacheClusters[reversed][c]->destroy();
+					audioFileManager.deallocateCluster(percCacheClusters[reversed][c]);
 					// Don't bother actually setting our pointer to NULL, cos we're about to deallocate that memory
 					// anyway
 				}
@@ -143,7 +143,7 @@ void Sample::deletePercCache(bool beingDestructed) {
 
 			delugeDealloc(percCacheClusters[reversed]);
 			if (!beingDestructed) {
-				percCacheClusters[reversed] = nullptr;
+				percCacheClusters[reversed] = NULL;
 			}
 		}
 
@@ -163,9 +163,10 @@ void Sample::markAsUnloadable() {
 	// If any Clusters in the load-queue, remove them from there
 	for (int32_t c = 0; c < clusters.getNumElements(); c++) {
 		Cluster* cluster = clusters.getElement(c)->cluster;
-		if (cluster != nullptr) {
-			cluster->unloadable = true;
-			audioFileManager.loadingQueue.erase(cluster);
+		if (cluster) {
+			if (audioFileManager.loadingQueue.removeIfPresent(cluster)) {
+				// TODO: what's going to happen to this cluster now?
+			}
 		}
 	}
 }
@@ -197,7 +198,7 @@ SampleCache* Sample::getOrCreateCache(SampleHolder* sampleHolder, int32_t phaseI
 
 	// Or if still here, it didn't already exist.
 	if (!mayCreate) {
-		return nullptr;
+		return NULL;
 	}
 
 	uint64_t combinedIncrement = ((uint64_t)(uint32_t)phaseIncrement * (uint32_t)timeStretchRatio) >> 24;
@@ -216,10 +217,10 @@ SampleCache* Sample::getOrCreateCache(SampleHolder* sampleHolder, int32_t phaseI
 	uint64_t lengthInBytesCached = lengthInSamplesCached * kCacheByteDepth * numChannels;
 
 	if (lengthInBytesCached >= (32 << 20)) {
-		return nullptr; // If cache would be more than 32MB, assume that it wouldn't be very useful to cache it
+		return NULL; // If cache would be more than 32MB, assume that it wouldn't be very useful to cache it
 	}
 
-	int32_t numClusters = ((lengthInBytesCached - 1) >> Cluster::size_magnitude) + 1;
+	int32_t numClusters = ((lengthInBytesCached - 1) >> audioFileManager.clusterSizeMagnitude) + 1;
 
 	void* memory =
 	    GeneralMemoryAllocator::get().allocLowSpeed(sizeof(SampleCache) + (numClusters - 1) * sizeof(Cluster*));
@@ -230,7 +231,7 @@ SampleCache* Sample::getOrCreateCache(SampleHolder* sampleHolder, int32_t phaseI
 	i = caches.insertAtKeyMultiWord(keyWords);
 	if (i == -1) { // If error
 		delugeDealloc(memory);
-		return nullptr;
+		return NULL;
 	}
 
 	auto* samplePitchAdjustment = new (memory) SampleCache(this, numClusters, lengthInBytesCached, phaseIncrement,
@@ -297,11 +298,11 @@ Error Sample::fillPercCache(TimeStretcher* timeStretcher, int32_t startPosSample
 	int32_t lengthInSamplesAfterReduction = ((lengthInSamples - 1) >> kPercBufferReductionMagnitude) + 1;
 	lengthInSamplesAfterReduction = std::max(lengthInSamplesAfterReduction, 1_i32); // Can't allocate less than 1 byte
 
-	bool percCacheDoneWithClusters = (lengthInSamplesAfterReduction >= (Cluster::size >> 1));
+	bool percCacheDoneWithClusters = (lengthInSamplesAfterReduction >= (audioFileManager.clusterSize >> 1));
 
 	if (percCacheDoneWithClusters) {
 		if (!percCacheClusters[reversed]) {
-			numPercCacheClusters = ((lengthInSamplesAfterReduction - 1) >> Cluster::size_magnitude)
+			numPercCacheClusters = ((lengthInSamplesAfterReduction - 1) >> audioFileManager.clusterSizeMagnitude)
 			                       + 1; // Stores this number for the future too
 			int32_t memorySize = numPercCacheClusters * sizeof(Cluster*);
 			percCacheClusters[reversed] = (Cluster**)GeneralMemoryAllocator::get().allocMaxSpeed(memorySize);
@@ -384,8 +385,8 @@ doReturnNoError:
 			// here.
 			int32_t percClusterIndexStart;
 			if (percCacheDoneWithClusters) {
-				percClusterIndexStart =
-				    (uint32_t)startPosSamples >> (Cluster::size_magnitude + kPercBufferReductionMagnitude);
+				percClusterIndexStart = (uint32_t)startPosSamples
+				                        >> (audioFileManager.clusterSizeMagnitude + kPercBufferReductionMagnitude);
 				if (ALPHA_OR_BETA_VERSION && percClusterIndexStart >= numPercCacheClusters) {
 					FREEZE_WITH_ERROR("E138");
 				}
@@ -394,7 +395,8 @@ doReturnNoError:
 				if (!clusterHere) {
 
 					// That's actually allowed if we're right at the start of that cluster. But otherwise...
-					if (startPosSamples & ((1 << (Cluster::size_magnitude + kPercBufferReductionMagnitude)) - 1)) {
+					if (startPosSamples
+					    & ((1 << audioFileManager.clusterSizeMagnitude + kPercBufferReductionMagnitude) - 1)) {
 						// If Cluster has been stolen, the zones should have been updated, so we shouldn't be here
 						D_PRINTLN("startPosSamples: %d", startPosSamples);
 						FREEZE_WITH_ERROR("E139");
@@ -418,8 +420,9 @@ doReturnNoError:
 					// I think the fact that we subtract playDirection here means that we look at the cluster for the
 					// very last existing sample, so even if we've actually filled up right up to the cluster boundary
 					// but not allocated a next one, it should be fine, ya know?
-					int32_t percClusterIndexEnd = (uint32_t)(endPosSamples - playDirection)
-					                              >> (Cluster::size_magnitude + kPercBufferReductionMagnitude);
+					int32_t percClusterIndexEnd =
+					    (uint32_t)(endPosSamples - playDirection)
+					    >> (audioFileManager.clusterSizeMagnitude + kPercBufferReductionMagnitude);
 					if (percClusterIndexEnd != percClusterIndexStart) {
 #if ALPHA_OR_BETA_VERSION
 						if (percClusterIndexEnd >= numPercCacheClusters) {
@@ -522,7 +525,7 @@ doLoading:
 
 		int32_t numSamplesThisClusterReadWrite = numSamples;
 
-		int32_t sourceClusterIndex = sourceBytePos >> Cluster::size_magnitude;
+		int32_t sourceClusterIndex = sourceBytePos >> audioFileManager.clusterSizeMagnitude;
 
 		if (sourceClusterIndex >= getFirstClusterIndexWithNoAudioData()
 		    || sourceClusterIndex
@@ -532,7 +535,8 @@ doLoading:
 
 		uint8_t* percCacheNow;
 		if (percCacheDoneWithClusters) {
-			int32_t percClusterIndex = startPosSamples >> (Cluster::size_magnitude + kPercBufferReductionMagnitude);
+			int32_t percClusterIndex =
+			    startPosSamples >> (audioFileManager.clusterSizeMagnitude + kPercBufferReductionMagnitude);
 			if (ALPHA_OR_BETA_VERSION && percClusterIndex >= numPercCacheClusters) {
 				FREEZE_WITH_ERROR("E136");
 			}
@@ -542,8 +546,8 @@ doLoading:
 				//  are definitely a high priority to keep, but because doing so would probably alter our
 				//  percCacheZones, which we're currently working with, which could really muck things up. Scenario only
 				//  discovered Jan 2021.
-				percCacheClusters[reversed][percClusterIndex] = Cluster::create(
-				    reversed ? Cluster::Type::PERC_CACHE_REVERSED : Cluster::Type::PERC_CACHE_FORWARDS, false,
+				percCacheClusters[reversed][percClusterIndex] = audioFileManager.allocateCluster(
+				    reversed ? ClusterType::PERC_CACHE_REVERSED : ClusterType::PERC_CACHE_FORWARDS, false,
 				    this); // Doesn't add reason. Call to rememberPercCacheCluster() below will
 				if (!percCacheClusters[reversed][percClusterIndex]) {
 					error = Error::INSUFFICIENT_RAM;
@@ -556,15 +560,16 @@ doLoading:
 
 			timeStretcher->rememberPercCacheCluster(percCacheClusters[reversed][percClusterIndex]);
 
-			percCacheNow =
-			    (uint8_t*)percCacheClusters[reversed][percClusterIndex]->data - (percClusterIndex * Cluster::size);
+			percCacheNow = (uint8_t*)percCacheClusters[reversed][percClusterIndex]->data
+			               - (percClusterIndex * audioFileManager.clusterSize);
 
-			int32_t posWithinPercClusterBig = startPosSamples & ((Cluster::size << kPercBufferReductionMagnitude) - 1);
+			int32_t posWithinPercClusterBig =
+			    startPosSamples & ((audioFileManager.clusterSize << kPercBufferReductionMagnitude) - 1);
 
 			// Bytes and samples are the same for the dest Cluster
 			int32_t samplesLeftThisDestCluster =
 			    reversed ? (posWithinPercClusterBig + 1)
-			             : ((Cluster::size << kPercBufferReductionMagnitude) - posWithinPercClusterBig);
+			             : ((audioFileManager.clusterSize << kPercBufferReductionMagnitude) - posWithinPercClusterBig);
 			numSamplesThisClusterReadWrite = std::min(numSamplesThisClusterReadWrite, samplesLeftThisDestCluster);
 		}
 
@@ -579,11 +584,12 @@ doLoading:
 			goto getOut;
 		}
 
-		int32_t bytePosWithinCluster = sourceBytePos & (Cluster::size - 1);
+		int32_t bytePosWithinCluster = sourceBytePos & (audioFileManager.clusterSize - 1);
 
 		// Ok, how many samples can we load right now?
-		int32_t bytesLeftThisSourceCluster = reversed ? (bytePosWithinCluster + bytesPerSample)
-		                                              : (Cluster::size - bytePosWithinCluster + bytesPerSample - 1);
+		int32_t bytesLeftThisSourceCluster =
+		    reversed ? (bytePosWithinCluster + bytesPerSample)
+		             : (audioFileManager.clusterSize - bytePosWithinCluster + bytesPerSample - 1);
 		int32_t bytesWeWantToRead = numSamplesThisClusterReadWrite * bytesPerSample;
 		if (bytesWeWantToRead > bytesLeftThisSourceCluster + bytesPerSample) {
 			numSamplesThisClusterReadWrite = bytesLeftThisSourceCluster / bytesPerSample;
@@ -785,7 +791,7 @@ bool Sample::getAveragesForCrossfade(int32_t* totals, int32_t startBytePos, int3
 				FREEZE_WITH_ERROR("E432"); // Was "GGGG". Sven may have gotten.
 			}
 
-			int32_t whichCluster = readByte >> Cluster::size_magnitude;
+			int32_t whichCluster = readByte >> audioFileManager.clusterSizeMagnitude;
 			if (ALPHA_OR_BETA_VERSION
 			    && (whichCluster < getFirstClusterIndexWithAudioData()
 			        || whichCluster >= getFirstClusterIndexWithNoAudioData())) {
@@ -797,12 +803,12 @@ bool Sample::getAveragesForCrossfade(int32_t* totals, int32_t startBytePos, int3
 				return false;
 			}
 
-			int32_t bytePosWithinCluster = readByte & (Cluster::size - 1);
+			int32_t bytePosWithinCluster = readByte & (audioFileManager.clusterSize - 1);
 			int32_t numSamplesThisRead = numSamplesLeftThisAverage;
 
-			int32_t bytesLeftThisCluster = (playDirection == -1)
-			                                   ? (bytePosWithinCluster + bytesPerSample)
-			                                   : (Cluster::size - bytePosWithinCluster + bytesPerSample - 1);
+			int32_t bytesLeftThisCluster =
+			    (playDirection == -1) ? (bytePosWithinCluster + bytesPerSample)
+			                          : (audioFileManager.clusterSize - bytePosWithinCluster + bytesPerSample - 1);
 			int32_t bytesWeWantToRead = numSamplesThisRead * bytesPerSample;
 			if (bytesWeWantToRead > bytesLeftThisCluster) {
 				numSamplesThisRead = (uint32_t)bytesLeftThisCluster / (uint8_t)bytesPerSample;
@@ -840,12 +846,12 @@ uint8_t* Sample::prepareToReadPercCache(int32_t pixellatedPos, int32_t playDirec
 	int32_t realPos = (pixellatedPos << kPercBufferReductionMagnitude) + (kPercBufferReductionSize >> 1);
 	int32_t i = percCacheZones[reversed].search(realPos + 1 - reversed, reversed ? GREATER_OR_EQUAL : LESS);
 	if (i < 0 || i >= percCacheZones[reversed].getNumElements()) {
-		return nullptr;
+		return NULL;
 	}
 
 	SamplePercCacheZone* zone = (SamplePercCacheZone*)percCacheZones[reversed].getElementAddress(i);
 	if ((zone->endPos - realPos) * playDirection <= 0) {
-		return nullptr;
+		return NULL;
 	}
 
 	*earliestPixellatedPos =
@@ -860,33 +866,33 @@ uint8_t* Sample::prepareToReadPercCache(int32_t pixellatedPos, int32_t playDirec
 
 	// Or if Cluster-based perc cache...
 	else {
-		int32_t ourCluster = pixellatedPos >> Cluster::size_magnitude;
+		int32_t ourCluster = pixellatedPos >> audioFileManager.clusterSizeMagnitude;
 		if (ALPHA_OR_BETA_VERSION && !percCacheClusters[reversed][ourCluster]) {
 			FREEZE_WITH_ERROR("E142");
 		}
 
-		int32_t earliestCluster = *earliestPixellatedPos >> Cluster::size_magnitude;
+		int32_t earliestCluster = *earliestPixellatedPos >> audioFileManager.clusterSizeMagnitude;
 		;
-		int32_t latestCluster = *latestPixellatedPos >> Cluster::size_magnitude;
+		int32_t latestCluster = *latestPixellatedPos >> audioFileManager.clusterSizeMagnitude;
 
 		// Constrain to Cluster boundaries. This will theoretically hurt the sound a tiny bit... once every 90 seconds.
 		// No one will ever know
 		if (earliestCluster < ourCluster) {
-			*earliestPixellatedPos = ourCluster << Cluster::size_magnitude;
+			*earliestPixellatedPos = ourCluster << audioFileManager.clusterSizeMagnitude;
 		}
 		else if (earliestCluster > ourCluster) {
-			*earliestPixellatedPos = ((ourCluster + 1) << Cluster::size_magnitude) - 1;
+			*earliestPixellatedPos = ((ourCluster + 1) << audioFileManager.clusterSizeMagnitude) - 1;
 		}
 
 		if (latestCluster < ourCluster) {
-			*latestPixellatedPos = ourCluster << Cluster::size_magnitude;
+			*latestPixellatedPos = ourCluster << audioFileManager.clusterSizeMagnitude;
 		}
 		else if (latestCluster > ourCluster) {
-			*latestPixellatedPos = ((ourCluster + 1) << Cluster::size_magnitude) - 1;
+			*latestPixellatedPos = ((ourCluster + 1) << audioFileManager.clusterSizeMagnitude) - 1;
 		}
 
 		// Fudge an address to send back
-		return (uint8_t*)percCacheClusters[reversed][ourCluster]->data - (ourCluster * Cluster::size);
+		return (uint8_t*)percCacheClusters[reversed][ourCluster]->data - (ourCluster * audioFileManager.clusterSize);
 	}
 }
 
@@ -894,12 +900,12 @@ void Sample::percCacheClusterStolen(Cluster* cluster) {
 	LOCK_ENTRY
 
 	D_PRINTLN("percCacheClusterStolen -----------------------------------------------------------!!");
-	int32_t reversed = (cluster->type == Cluster::Type::PERC_CACHE_REVERSED);
+	int32_t reversed = (cluster->type == ClusterType::PERC_CACHE_REVERSED);
 	int32_t playDirection = reversed ? -1 : 1;
 	int32_t comparison = reversed ? GREATER_OR_EQUAL : LESS;
 
 #if ALPHA_OR_BETA_VERSION
-	if (cluster->type != Cluster::Type::PERC_CACHE_FORWARDS && cluster->type != Cluster::Type::PERC_CACHE_REVERSED) {
+	if (cluster->type != ClusterType::PERC_CACHE_FORWARDS && cluster->type != ClusterType::PERC_CACHE_REVERSED) {
 		FREEZE_WITH_ERROR("E149");
 	}
 	if (!percCacheClusters[reversed]) {
@@ -916,12 +922,14 @@ void Sample::percCacheClusterStolen(Cluster* cluster) {
 	}
 #endif
 
-	percCacheClusters[reversed][cluster->clusterIndex] = nullptr;
+	percCacheClusters[reversed][cluster->clusterIndex] = NULL;
 
 	// TODO: while inside this, don't allow further editing to percCacheZones[reversed]
 
-	int32_t leftBorder = cluster->clusterIndex << (Cluster::size_magnitude + kPercBufferReductionMagnitude);
-	int32_t rightBorder = (cluster->clusterIndex + 1) << (Cluster::size_magnitude + kPercBufferReductionMagnitude);
+	int32_t leftBorder = cluster->clusterIndex
+	                     << (audioFileManager.clusterSizeMagnitude + kPercBufferReductionMagnitude);
+	int32_t rightBorder = (cluster->clusterIndex + 1)
+	                      << (audioFileManager.clusterSizeMagnitude + kPercBufferReductionMagnitude);
 
 	int32_t laterBorder = reversed ? (leftBorder - 1) : rightBorder;
 	int32_t earlierBorder = reversed ? (rightBorder - 1) : leftBorder;
@@ -1004,12 +1012,12 @@ deleteThatOneToo:
 }
 
 int32_t Sample::getFirstClusterIndexWithAudioData() {
-	return audioDataStartPosBytes >> Cluster::size_magnitude;
+	return audioDataStartPosBytes >> audioFileManager.clusterSizeMagnitude;
 }
 
 int32_t Sample::getFirstClusterIndexWithNoAudioData() {
 	uint32_t clusterIndex =
-	    ((audioDataStartPosBytes + audioDataLengthBytes - 1) >> Cluster::size_magnitude) + 1; // Rounds up
+	    ((audioDataStartPosBytes + audioDataLengthBytes - 1) >> audioFileManager.clusterSizeMagnitude) + 1; // Rounds up
 	if (clusterIndex > clusters.getNumElements()) {
 		clusterIndex = clusters.getNumElements();
 	}
@@ -1330,7 +1338,7 @@ startAgain:
 
 	// Load the sample into memory
 	int32_t currentOffset = beginningOffsetForPitchDetection;
-	uint32_t currentClusterIndex = currentOffset >> Cluster::size_magnitude;
+	uint32_t currentClusterIndex = currentOffset >> audioFileManager.clusterSizeMagnitude;
 	int32_t writeIndex = 0;
 
 	Cluster* cluster =
@@ -1342,7 +1350,7 @@ getOut:
 		return 0;
 	}
 
-	Cluster* nextCluster = nullptr;
+	Cluster* nextCluster = NULL;
 
 	int32_t biggestValueFound = 0;
 
@@ -1362,7 +1370,7 @@ continueWhileLoop:
 			nextCluster = clusters.getElement(currentClusterIndex + 1)
 			                  ->getCluster(this, currentClusterIndex + 1, CLUSTER_LOAD_IMMEDIATELY);
 			if (!nextCluster) {
-				audioFileManager.removeReasonFromCluster(*cluster, "imcwn4o");
+				audioFileManager.removeReasonFromCluster(cluster, "imcwn4o");
 				D_PRINTLN("failed to load next");
 				goto getOut;
 			}
@@ -1380,7 +1388,8 @@ continueWhileLoop:
 			count++;
 
 			int32_t individualSampleValue =
-			    *(int32_t*)&cluster->data[(currentOffset & (Cluster::size - 1)) - 4 + byteDepth] & bitMask;
+			    *(int32_t*)&cluster->data[(currentOffset & (audioFileManager.clusterSize - 1)) - 4 + byteDepth]
+			    & bitMask;
 			thisValue += (individualSampleValue >> lengthDoublingsNow);
 
 			currentOffset += byteDepth;
@@ -1390,15 +1399,15 @@ continueWhileLoop:
 				goto doneReading;
 			}
 
-			uint32_t newClusterIndex = currentOffset >> Cluster::size_magnitude;
+			uint32_t newClusterIndex = currentOffset >> audioFileManager.clusterSizeMagnitude;
 
 			// If passed Cluster end...
 			if (newClusterIndex != currentClusterIndex) {
 				currentClusterIndex = newClusterIndex;
 
-				audioFileManager.removeReasonFromCluster(*cluster, "hset");
+				audioFileManager.removeReasonFromCluster(cluster, "hset");
 				cluster = nextCluster;
-				nextCluster = nullptr; // It'll soon get filled
+				nextCluster = NULL; // It'll soon get filled
 			}
 
 			// Rudimentary audio start-detection. We need this, because detecting the tone of percussive sounds relies
@@ -1449,9 +1458,9 @@ continueWhileLoop:
 	}
 
 doneReading:
-	audioFileManager.removeReasonFromCluster(*cluster, "kncd");
-	if (nextCluster != nullptr) {
-		audioFileManager.removeReasonFromCluster(*nextCluster, "ljpp");
+	audioFileManager.removeReasonFromCluster(cluster, "kncd");
+	if (nextCluster) {
+		audioFileManager.removeReasonFromCluster(nextCluster, "ljpp");
 	}
 
 	// If we didn't find any sound...
@@ -1680,17 +1689,17 @@ doneReading:
 }
 
 void Sample::convertDataOnAnyClustersIfNecessary() {
-	if (rawDataFormat != RawDataFormat::NATIVE) {
+	if (rawDataFormat) {
 		for (int32_t c = getFirstClusterIndexWithAudioData(); c < getFirstClusterIndexWithNoAudioData(); c++) {
 			Cluster* cluster = clusters.getElement(c)->cluster;
-			if (cluster != nullptr) {
+			if (cluster) {
 
 				// Add reason in case it would get stolen
-				cluster->addReason();
+				audioFileManager.addReasonToCluster(cluster);
 
 				cluster->convertDataIfNecessary();
 
-				audioFileManager.removeReasonFromCluster(*cluster, "E231");
+				audioFileManager.removeReasonFromCluster(cluster, "E231");
 			}
 		}
 	}
@@ -1790,26 +1799,3 @@ void Sample::numReasonsDecreasedToZero(char const* errorCode) {
 	}
 }
 #endif
-
-bool Sample::mayBeStolen(void* thingNotToStealFrom) {
-	if (numReasonsToBeLoaded > 0) {
-		return false;
-	}
-
-	// If we were stolen, sampleManager's sampleFiles would get an entry deleted from it, and that's not
-	// allowed while it's being inserted to, which is when we'd be provided it as the thingNotToStealFrom.
-	return (thingNotToStealFrom != &audioFileManager.sampleFiles);
-
-	// We don't have to worry about e.g. a Sample being stolen as we try to allocate a Cluster for it in the same way as
-	// we do with SampleCaches - because in a case like this, the Sample would have a reason and so not be stealable.
-}
-
-void Sample::steal(char const* errorCode) {
-	// The destructor is about to be called too, so we don't have to do too much.
-#if ALPHA_OR_BETA_VERSION
-	if (!audioFileManager.sampleFiles.contains(&this->filePath)) {
-		display->displayPopup(errorCode); // Jensg still getting.
-	}
-#endif
-	audioFileManager.sampleFiles.erase(&this->filePath);
-}

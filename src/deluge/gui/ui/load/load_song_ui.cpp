@@ -45,7 +45,6 @@
 #include "storage/file_item.h"
 #include "storage/flash_storage.h"
 #include "storage/storage_manager.h"
-#include "util/try.h"
 #include <string.h>
 
 LoadSongUI loadSongUI{};
@@ -385,7 +384,7 @@ fail:
 			void* toDealloc = dynamic_cast<void*>(preLoadedSong);
 			preLoadedSong->~Song(); // Will also delete paramManager
 			delugeDealloc(toDealloc);
-			preLoadedSong = nullptr;
+			preLoadedSong = NULL;
 			goto someError;
 		}
 
@@ -417,12 +416,11 @@ fail:
 			goto gotErrorAfterCreatingSong;
 		}
 
-		D_TRY_CATCH(audioFileManager.setupAlternateAudioFileDir(audioFileManager.alternateAudioFileLoadPath,
-		                                                        currentDir.get(), currentFilenameWithoutExtension),
-		            local_error, {
-			            error = local_error;
-			            goto gotErrorAfterCreatingSong;
-		            });
+		error = audioFileManager.setupAlternateAudioFileDir(&audioFileManager.alternateAudioFileLoadPath,
+		                                                    currentDir.get(), &currentFilenameWithoutExtension);
+		if (error != Error::NONE) {
+			goto gotErrorAfterCreatingSong;
+		}
 		audioFileManager.thingBeginningLoading(ThingType::SONG);
 
 		// Search existing RAM for all samples, to lay a claim to any which will be needed for this new Song.
@@ -451,7 +449,7 @@ gotErrorAfterCreatingSong:
 		void* toDealloc = dynamic_cast<void*>(preLoadedSong);
 		preLoadedSong->~Song(); // Will also delete paramManager
 		delugeDealloc(toDealloc);
-		preLoadedSong = nullptr;
+		preLoadedSong = NULL;
 		goto someError;
 	}
 
@@ -481,13 +479,11 @@ gotErrorAfterCreatingSong:
 		goto gotErrorAfterCreatingSong;
 	}
 
-	D_TRY_CATCH(audioFileManager.setupAlternateAudioFileDir(audioFileManager.alternateAudioFileLoadPath,
-	                                                        currentDir.get(), currentFilenameWithoutExtension),
-	            local_error, {
-		            error = local_error;
-		            goto gotErrorAfterCreatingSong;
-	            });
-
+	error = audioFileManager.setupAlternateAudioFileDir(&audioFileManager.alternateAudioFileLoadPath, currentDir.get(),
+	                                                    &currentFilenameWithoutExtension);
+	if (error != Error::NONE) {
+		goto gotErrorAfterCreatingSong;
+	}
 	audioFileManager.thingBeginningLoading(ThingType::SONG);
 
 	// Search existing RAM for all samples, to lay a claim to any which will be needed for this new Song.

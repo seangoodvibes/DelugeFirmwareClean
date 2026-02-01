@@ -30,10 +30,10 @@ class SampleRecorder;
 class AudioRecorder final : public UI {
 public:
 	AudioRecorder();
-	bool opened() override;
-	bool getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) override;
+	bool opened();
+	bool getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows);
 
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
+	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine);
 	bool beginOutputRecording(AudioRecordingFolder folder = AudioRecordingFolder::RESAMPLE,
 	                          AudioInputChannel channel = AudioInputChannel::OUTPUT, bool writeLoopPoints = false,
 	                          bool shouldNormalize = true);

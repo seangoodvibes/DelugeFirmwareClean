@@ -34,67 +34,24 @@ at velocity 0 it would look the same as its tail (but you can't have 0 velocity)
 
 #### 2.2 Horizontal Menus
 - The menus for the following items have been updated on OLED, with multiple values visible and editable at the same time. This feature is on by default, and can be disabled via `SETTINGS > COMMUNITY FEATURES`.
-  - Oscillator 1-2.
-  - Oscillator mixer.
-  - Sample 1-2.
-  - Sample recorder.
-  - Modulator 1-2
-  - Master.
   - Envelope 1-4.
-  - LFO 1-4.
   - LPF and HPF.
-  - EQ.
-  - Distortion.
-  - Reverb.
-  - Reverb sidechain.
-  - Sidechain.
-  - Delay.
-  - Mod FX.
-  - Compressor.
-  - Unison.
-  - Voice.
-  - Arpeggiator.
-- Horizontal Menu controls.
-  - `Turn select encoder` to change the value of the selected menu item
+  - LFO 1-4.
+  - Arpegiattor
+- Horizontal Menu controls. There are two different behaviours that can be toggled between to edit values and select menu items within the horizontal menu. You can toggle between them by going to the `SETTINGS > DEFAULTS -> UI -> HORIZONTAL MENU (HORZ)` and toggling `Alternative Select Behaviour (SELE)` on or off.
+  - Note: regardless of the behaviour toggle selected, you will always be able to change the selected horizontal menu's item's value by turning the select encoder when you're holding audition pad or sticky shift is enabled.
+    - Whenever you're holding audition pad or sticky shift is enabled, you can change the selected horizontal menu by `Pressing + Turning the select encoder`
+  - If you're not holding an audition pad or sticky shift is disabled, then the following select behaviours apply.
+  - With `Alternative Select Behaviour (SELE)` DISABLED:
+    - `Turn select encoder` to change the selected menu item
+    - `Press + Turn select encoder` to change the value of the selected menu item
+  - With `Alternative Select Behaviour (SELE)` ENABLED:
+    - `Turn select encoder` to change the value of the selected menu item
+    - `Press + Turn select encoder` to change the selected menu item
   - You can select the different menu item's on the currently visible horizontal menu page using the `SYNTH`, `KIT`, `MIDI`, `CV` buttons
-    - When in a Horizontal Menu, the selected instruments LED corresponding to the Horizontal Menu item selected will light up
-  - You can use the `SCALE` and `CROSS-SCREEN` buttons to switch between pages and adjacent menus
-    - Use `CROSS-SCREEN` button to switch to the next page
-    - Use `SCALE` button to switch to the previous page
-    - Use `SHIFT + CROSS-SCREEN` button combo to switch to the next adjacent Horizontal menu
-    - Use `SHIFT + SCALE` button combo to switch to the previous adjacent Horizontal menu
-  - You can fine-tune values (e.g., oscillator transpose) in a menu by either `Press + Turn select encoder` or `Shift + Turn select encoder`
+    - When in a Horizontal menu, the selected instrument LED corresponding to the Horizontal Menu item selected will light up
 
-#### 2.3 Layered Shortcuts
-- Layered Shortcuts mechanism allows multiple shortcuts to be accessed under a single shortcut pad. Holding shift and pressing the same shortcut again cycles between shortcuts. The items available under layered shortcuts can also be accessed from menu: layered shortcut is never the only access method.
-- Following shortcuts have layers:
-  - `ENV` shortcuts: cycles between envelope 1 and 3 (ENV1 shortcuts), and envelope 2 and 4 (ENV2 shortcuts). This also applies to ENV modulator shortcuts.
-  - `LFO` shortcuts: cycles between LFO 1 and 3 (LFO1 shortcuts), and between LFO 2 and 4 (LFO2 shortcuts). This also applies to LFO modulator shortcuts.
-  - `UNISON NUMBER`: cycles between `UNISON NUMBER` and `UNISON STEREO SPREAD`, in addition to the previous "press select when in `UNISON NUMBER` access mechanism for `UNISON STEREO SPREAD`.
-  - `COMPRESSOR THRESHOLD`: cycles between `COMPRESSOR THRESHOLD` and `COMPRESSOR RATIO`
-  - `STUTTER RATE`: cycles between `STUTTER RATE` and `STUTTER DIRECTION`
-
-#### 2.4 Favourites
-A Favourites-Feature has been added to the Load-UIs for most File-Types. The Favourites are displayed above the Keyboard and are only visible when the keyboard is shown. Favourites can be configured to either offer 16 Favourites (default), 16 Banks with 16 Favourites or be completely disabled via `SETTINGS > DEFAULTS -> UI -> KEYBOARD -> FAVOURITES`.
-- In the `Favourites Only (16)`-Mode , 16 Favourite Slots are available at the Toprow above the Keyboard.
-- In the `Favourites and Banks (256)`-Mode, the Toprow contains 16 Banks, each with 16 Favourites displayed on the second row.
-Usage:
-- Save a Favourite
-  - Select the Bank (Only available in `Favourites and Banks (256)`-Mode)
-  - Browse to the File you want to save
-  - Hold `SHIFT` and select a empty Favourite Slot (light blue)
-- Delete a Favourite
-  - Select the Bank (Only available in `Favourites and Banks (256)`-Mode)
-  - Hold `SHIFT` and select the Favourite Slot you want to delete
-- Recall a Favourite
-  - Select the Bank (Only available in `Favourites and Banks (256)`-Mode)
-  - Select the Favourite
-- Change the Colour of a Favourite
-  - Select the Favourite you want to modify
-  - Hold `SHIFT` and turn `VERTICAL ENCODER`
-
-Tip:
-If you are Browsing Songs or Samples an dont want to have the Preview to hide the Keyboard on Scrolling, just press the `KEYBOARD`-Button to pin the Keyboard and the Favourites.
+#### 2.3 Favourites
 A Favourites-Feature has been added to the Load-UIs for most File-Types. The Favourites are displayed above the Keyboard and are only visible when the keyboard is shown. Favourites can be configured to either offer 16 Favourites (default), 16 Banks with 16 Favourites or be completely disabled via `SETTINGS > DEFAULTS -> UI -> KEYBOARD -> FAVOURITES`.
 - In the `Favourites Only (16)`-Mode , 16 Favourite Slots are available at the Toprow above the Keyboard.
 - In the `Favourites and Banks (256)`-Mode, the Toprow contains 16 Banks, each with 16 Favourites displayed on the second row.
@@ -352,18 +309,11 @@ as the micromonsta and the dreadbox nymphes.
   - Minimum value = Bottom two lights fully lit
     - Between middle and minimum, the bottom two lights will be lit up proportionately to the value in that range
 
-#### 3.17 - Select Audio Clip Source and Monitoring
+#### 3.17 - Select Audio Clip Source from Audio Clip Menu
 - ([#1531]) Added ability to select audio source from within an Audio Clip by opening the Audio Clip Sound Menu (`SHIFT` + `SELECT`) and Selecting the `AUDIO SOURCE` menu
   - Not included in c1.1.0
 - ([#2371]) Source can now also be set to a specific track on the deluge. This enables an additional TRACK menu to choose
-which track to record from. The source can also be selected by pressing a clip's pad while in the audio source selection menu.
-- ([#2702]) Monitoring is now set by the audio output mode. This is done by turning the select encoder
-
-    - Player: Monitoring is off, overdubs work by cloning. This is intended to be used for playing a static audio file or recording without monitoring.
-
-    - Sampler: Monitoring is on, monitoring turns off after recording, overdubs work by cloning. This is intended to be used for sampling from an ongoing audio stream where you only want to hear the part you're looping afterwards
-
-    - Looper: Monitoring is on and remains on. Overdubs do a real overdub in place. This is intended for live looping or use as an fx processor
+which track to record from. To run the instrument through the audio clip's FX choose the FX PROCESSING option
 
 #### 3.18 - Set Audio Clip Length Equal to Sample Length
 - ([#1542]) Added new shortcut to set the length of an audio clip to the same length as its sample at the current tempo. This functionally removes timestretching until the Audio Clip length or Song tempo is changed.
@@ -371,7 +321,7 @@ which track to record from. The source can also be selected by pressing a clip's
     - This action is also available in the `Audio Clip Sound Menu` (Press `SELECT`) by Selecting the `ACTIONS` menu and Pressing `SELECT` on the `Set Clip Length to Sample Length` action.
   - Press `SHIFT` + `◀︎▶︎` + `turn ◀︎▶︎` to adjust the audio clip's length independent of timestretching.
 
-#### 3.19 - Sample Slice Default Mode
+#### 3.20 - Sample Slice Default Mode
 
 - ([#1589]) Added a new default setting that controls which playback mode new slices of a kit will get.
 -  To change the setting, press `SHIFT` + `SELECT` : `MENU > DEFAULTS > SAMPLE SLICE MODE`.
@@ -380,18 +330,18 @@ which track to record from. The source can also be selected by pressing a clip's
   - the setting is persistent after reboot
   - if a kit slice is shorter then 2s, the slicer will automatically switch to `ONCE` (default behaviour)
 
-#### 3.20 Default Hold Press Time
+#### 3.21 Default Hold Press Time
 
 - ([#1846]) Added new default menu to set the length of time to register a `Hold Press` for use with `Sticky Shift`, `Performance View`, and the `Keyboard Sidebar Layouts.`
   - Set the default Hold Press time by accessing `SETTINGS > DEFAULTS > HOLD PRESS TIME`
 
-#### 3.21 Eased Timeline Zoom Level Restrictions
+#### 3.22 Eased Timeline Zoom Level Restrictions
 
 - ([#1962]) The maximum zoom level has been increased. Now, the maximum zoom is the point the point where the entire timeline is represented by a single grid cell.
 - This allows for more flexibility when entering long notes and chord progressions.
 - While changing the zoom level, the horizontal encoder will briefly pause while passing the zoom level which represents the entire sequence. This is to prevent frustration from users who are used to the prior limitations.
 
-#### 3.22 Exit menus by holding back
+#### 3.23 Exit menus by holding back
 
 - ([#2166]) Holding back will now fully exit your current menu
 
@@ -402,20 +352,20 @@ which track to record from. The source can also be selected by pressing a clip's
 - ([#2327]) You can also start the export via a new `EXPORT AUDIO` menu found in the `SONG` menu accessible in Song and Arranger Views. Start the export by entering the `SONG\EXPORT AUDIO\` menu and pressing `SELECT` on the menu item titled `START EXPORT`. It will exit out of the menu and display the export progress on the display.
 - ([#2330]) You can configure settings for the audio export via the `EXPORT AUDIO` menu found in the `SONG` menu accessible in Song and Arranger Views. Enter `SONG\EXPORT EXPORT\CONFIGURE EXPORT\` to configure various export settings.
 
-#### 3.24 Render Clip / Section Launch Event Playhead in Song Grid and Performance Views
+#### 3.25 Render Clip / Section Launch Event Playhead in Song Grid and Performance Views
 - ([#2315]) A white playhead is now rendered in Song Grid and Performance Views that let's you know when a clip or section launch event is scheduled to occur. The playhead only renders the last 16 notes before a launch event.
   - Note: this playhead can be turned off in the Community Features submenu titled: `Enable Launch Event Playhead (PLAY)`
 
-#### 3.25 Display Number of Bars / Notes Remaining until Clip / Section Launch Event
+#### 3.26 Display Number of Bars / Notes Remaining until Clip / Section Launch Event
 - ([#2315]) The display now shows the number of Bars (or Quarter Notes for the last bar) remaining until a clip or section launch event in all Song views (Grid, Row, Performance).
 
-#### 3.26 Updated UI for Interacting with Toggle Menu's and Sub Menu's
+#### 3.27 Updated UI for Interacting with Toggle Menu's and Sub Menu's
 - ([#2345]) For toggle (ON/OFF) menu's, you can now view and toggle the ON/OFF status without entering the menu by simply pressing on the `SELECT` encoder while the menu is selected.
  - OLED renders a checkbox that shows current ON/OFF status. Selecting that menu with select encoder will toggle the checkbox as opposed to entering the menu.
  - 7SEG renders a dot at the end of the menu item to show current ON/OFF status. Selecting that menu with select encoder will toggle the dot as opposed to entering the menu.
  - Submenu's on OLED are rendered with a ">" at the end to indicate that it is a submenu.
 
-#### 3.27 Updated UI for Creating New Clips in New Tracks in Song Grid View
+#### 3.28 Updated UI for Creating New Clips in New Tracks in Song Grid View
 - ([#2429]) Added new mechanism for creating New Clips in New Tracks in `SONG GRID VIEW`
   - When you press a pad in a new track, a menu will appear asking you to confirm the type of clip you wish to create. The clip type selected to be created is shown on the display and is also indicated by the clip type button that is blinking.
     - The default clip type for new clips created can be configured in `SETTINGS > DEFAULTS > UI > CLIP TYPE > NEW CLIP TYPE` menu.
@@ -437,13 +387,18 @@ which track to record from. The source can also be selected by pressing a clip's
   3) `Clip Name`: Press select on this option to enter the `Clip Name` UI to set the name for the clip.
 - If you open the menu with an `AUDIO CLIP` selected, then the menu will give two options: `Clip Mode` and `Clip Name`.
 
-#### 3.29 UI Accessibility Defaults Menu
+#### 3.29 Polyphony / Voice Count
+- ([#1824]) Added new `Max Voices (VCNT)` menu which lets you configure the Maximum number of Voices for a Polyphonic instrument, accessible by pressing `SELECT` in a `Synth clip` or `Kit clip with a Sound Drum selected and Affect Entire Off` under the `VOICE (VOIC)` menu.
+  - This menu is also accessible from the `VOICE (VOIC) > Polyphony Type (POLY)` type menu by selecting `Polyphonic` and pressing `SELECT`
+- Updated default `Max Voices` for new synth's to `8 voices`. Old synths for which a max number of voices has not been configured will default to `16 voices`.
+
+#### 3.30 UI Accessibility Defaults Menu
 - ([#2537]) Added `DEFAULTS (DEFA) > UI > ACCESSIBILITY (ACCE)` menu which contains accessibility changes to the Deluge UI to make the deluge more accessible to users with disabilities. These changes included:
   - `Shortcuts (SHOR)` to make specific shortcut combinations more accessible for users with mobility restrictions.
     - `HORIZONTAL ENCODER ◀︎▶︎` + `PLAY` is changed to `CROSS SCREEN` + `PLAY`
   - `Menu Highlighting (HIGH)` changes how menu highlighting is rendered on `OLED` displays by drawing a vertical bar `|` on the left edge of the display beside the selected menu item instead of highlighting the area of the selected menu item by inverting the text.
 
-#### 3.30 Added ability to Start / Restart Playback from Specific Clip Pad in Arranger View
+#### 3.31 Added ability to Start / Restart Playback from Specific Clip Pad in Arranger View
 - ([#2615]) Added ability to start / restart arrangement playback from the clip pad you're holding in arranger view.
   - Note: you need to select a pad of any clip in arranger in order for this to work (it cannot be an empty pad)
 
@@ -451,13 +406,13 @@ which track to record from. The source can also be selected by pressing a clip's
 - ([#2645]) Added new `MIDI LEARN` menu to the `SONG` menu. In `Song Grid View` this menu enables you to learn `Clip/Section Launch`. In `Song Row View` this menu enables you to learn the `Clip/Section Launch` and `Instrument`.
   - While in this menu, you just need to `hold a clip / section` and send midi to learn that clip / section. If you press the `clip / section` again you will unlearn it.
 
-#### 3.32 Updated UI for Creating New Clips in Song Row View
+#### 3.33 Updated UI for Creating New Clips in Song Row View
 - ([#2716]) The default clip type for new clips created can be configured in `SETTINGS > DEFAULTS > UI > CLIP TYPE > NEW CLIP TYPE` menu.
     - You can also configure whether the clip type for the next clip type you create should default to the last clip type you created. This helps with fast creation of multiple clips of the same type. You can enable this default setting in the `SETTINGS > DEFAULTS > UI > CLIP TYPE > USE LAST CLIP TYPE` menu.
     - NOTE: The default clip type / last clip type setting cannot be used with CV clips and Audio clips in Song Row View. If you set the default to CV or Audio or enable use of the last clip type (and the last clip type is a CV or Audio Clip), then it will create a Synth clip by default.
         - This is because Audio Clips cannot currently be converted to other clip types and thus you will be stuck with only being able to create Audio Clips (unless you change the default and/or disable use of last clip type). The same applies to CV clips, which after two CV clips created, would prevent you from creating other clips (unless you change the default and/or disable use of last clip type).
 
-#### 3.33 Threshold Recording
+#### 3.34 Threshold Recording
 - ([#2808]) Added `THRESHOLD RECORDING` default setting which can be turned on in the `SETTINGS > RECORDING > THRESHOLD RECORDING (THRE) > MODE` submenu
   - When this is enabled, recording of external audio input (e.g. Line In / Microphone) will only begin when it detects an audio signal according the Recording Threshold mode that has been set. There are five Threshold Recording modes that can be selected from:
     - `DISABLED (OFF)`: Standard Deluge behaviour. Recording starts right away.
@@ -482,7 +437,7 @@ which track to record from. The source can also be selected by pressing a clip's
 
 #### 3.36 Configurable Accidental
 
-- ([#3794]) Added toggle in `SETTINGS > DEFAULTS > UI > USE SHARPS(#) (SHRP)` to allow users to choose which accidentals to display. When enabled in OLED mode, notes will be displayed as A# or D#, as they did prior to this change. When disabled, notes will be displayed as B♭ or E♭. In 7SEG mode, a dot is used to indicade when the note has the configured accidental. If selected, `D.` will mean D#. If not selected, `D.` will mean D♭.
+- (#3794) Added toggle in `SETTINGS > DEFAULTS > UI > USE SHARPS(#) (SHRP)` to allow users to choose which accidentals to display. When enabled in OLED mode, notes will be displayed as A# or D#, as they did prior to this change. When disabled, notes will be displayed as B♭ or E♭. In 7SEG mode, a dot is used to indicade when the note has the configured accidental. If selected, `D.` will mean D#. If not selected, `D.` will mean D♭.
 
 ## 4. New Features Added
 
@@ -755,7 +710,7 @@ and a comb filter. Controls are the normal rate/depth/feedback/offset.
   removes itself from the signal path.
     - Note that it has no effect on square waves, it's best with sines and triangles
 
-#### 4.2.8 - Per-clip Stutter with options: Direction and Quantize
+#### 4.2.8 - Per-clip Stutter with options: Quantize, Reverse, and Ping-Pong
 
 - ([#3226]) Now the stutter buffer can also be set to play in reverse, and ping-pong. A new menu has been added to
   the `SONG` menu, under `FX` submenu, to set the stutter configuration for the song. An extra menu has been added
@@ -946,37 +901,26 @@ to each individual note onset. ([#1978])
   which will control which rows receive note ON's and note OFF's. That means that the kit rows can have their own arpeggiators also
   enabled, which allows for unlimited possible pattern combinations. This feature is also explained in [Arpeggiator Documentation]
 
-#### 4.3.9 - Randomizer
-
-- A new submenu has been added to the `Sound` menu called `Randomizer`. This menu includes some of the Randomizer parameters
-  present in the Arpeggiator submenu, which have been enabled to work also for non-arpeggiated notes. That is, regular notes
-  from the sequencer when the arpeggiator is off, which are the following:
-  - `Lock`: This parameter allows you to freeze the current set of randomized values so the sequence has a repeatable pattern.
-  - `Velocity Spread`: This parameters lets you apply some random variation to the notes.
-  - `Note probability`: This parameter determines the likelihood of a note being played or not (this is in addition to the Note/Row probability).
-  - `Reverse Probability`: This parameter determines the likelihood of a note's sample of being reversed.
-- For more detailed information about these parameters, refer to the [Arpeggiator Documentation].
-
-#### 4.3.10 - Velocity View
+#### 4.3.9 - Velocity View
 
 - For a detailed description of this feature as well the button shortcuts/combos, please refer to the feature documentation: [Velocity View Documentation]
 - ([#2046]) Added `VELOCITY VIEW`, accessible from `AUTOMATION VIEW OVERVIEW` by pressing the `VELOCITY` shortcut or from `INSTRUMENT CLIP VIEW` by pressing `AUDITION PAD + VELOCITY`. Velocity View enables you to edit the velocities and other parameters of notes in a single note row using a similar interface to `AUTOMATION VIEW`.
 
-#### 4.3.11 - Enhanced Note Probability, Iterance and Fill
+#### 4.3.10 - Enhanced Note Probability, Iterance and Fill
 
 - ([#2641], [#2751]) Enhanced existing note probability, iteration and fill function functionality by enabling you to use each type independently. This means that you can now apply probability to iteration and fill and you can also apply iteration to fill.
   - To edit probability, hold a note / audition pad and turn the select encoder to the left to display current probability value / set new probability value.
   - To edit iterance, hold a note / audition pad and turn the select encoder to the right to display current iterance value / set new iterance value.
-  - Note iteration now also supports custom iteration steps. To access them, hold a note and press the `SELECT` encoder to open the Note menu. Scroll to `NOTE ITERANCE` and press `SELECT` again to enter the Note Iterance menu, the default is `OFF`. Turn the `SELECT` encoder right through all options until you see `CUSTOM`, then press the `SELECT` encoder again. A new menu will appear with the `DIVISOR` parameter (from 1 to 8.) The number of `DIVISORS` you choose will set how many `ITERATION #` toggles appear. Each `ITERATION #` allows you to activate or deactivate an iteration step.
+  - The iteration is now also customizable with custom iteration steps. If you scroll the iteration parameter all the way to the right, you will see the `CUSTOM` option. If you click the `SELECT` encoder, a new menu will appear to select the `DIVISOR` parameter (you can select from 1 to 8), and also as many `ITERATION #` toggles as `DIVISOR` is set, to allow you to activate or deactivate each iteration step.
   - To edit fill, you need to access the new note and note row editor menu's.
 
-#### 4.3.12 - Added New Note and Note Row Editor Menu's
+#### 4.3.11 - Added New Note and Note Row Editor Menu's
 - For a detailed description of this feature as well the button shortcuts/combos, please refer to the feature documentation: [Note / Note Row Editor Documentation]
 - ([#2641]) Added new note and note row editor menu's to edit note and note row parameters.
   - Hold a note and press the select encoder to enter the note editor menu. While in the note editor menu, the selected note will blink. You can select other notes by pressing the notes on the grid.
   - Hold a note row audition pad and press the select encoder to enter the note row editor menu. While in the note row editor menu, the select note row audition pad will blink. You can select other note row's by pressing the note row audition pad.
 
-#### 4.3.13 - Auto Load sample when browsing
+#### 4.3.12 - Auto Load sample when browsing
 
 - ([#2676]) When browsing for sample to assign to a Synth or to a Kit Row, you can now enable auto-load of previewed samples. To do this, open the sample browser (`SHIFT + BROWSE`), and engage `AUTO-LOAD` by pressing `LOAD`. While the `LOAD` LED is on, all the samples that you preview will automatically be loaded to the instrument as if you had confirmed the selection. This makes previewing single cycle waveforms way more convenient, for example.
 
@@ -1186,13 +1130,9 @@ as an oscillator type within the subtractive engine, so it can be combined with 
 
 #### 4.5.8 - More envelopes
 
-- ([#3279]) Added two more envelopes (Envelope 3 and Envelope 4). Pressing the ENV1 shortcuts toggles between ENV1 and ENV3, while the ENV2 shortcuts toggle between ENV2 and ENV4.
+- ([#3279]) Added two more envelopes (Envelope 3 and Envelope 4), which you can access from the sound editor menu.
 
-#### 4.5.9 - More LFOs
-
-- ([#3332]) Added two more LFOs: LFO3 (global) and LFO4 (per voice). Pressing the LFO1 shortcuts toggles between LFO1 and LFO3, while the LFO2 shortcuts toggle between LFO2 and LFO4.
-
-#### 4.5.10 - Send Midi
+#### 4.5.9 - Send Midi
 
 - ([#3313]) There is a new submenu `MIDI` added to the `SOUND` menu for synths and sound drums, where you can select the MIDI channel
   (and also base note for drums) that will be sent at the same time as the sound triggers.
@@ -1274,17 +1214,6 @@ as an oscillator type within the subtractive engine, so it can be combined with 
 - ([#141]) Holding `▼︎▲︎` down while turning `◀︎▶︎` will shift the waveform of an Audio clip, similar to Instrument
   clips.
 
-#### 4.9.2 - Trim from the start of the clip
-
-- ([#3291]) You can now trim/crop audio from the start of a clip
-  - Pressing a pad in the first column of an audio clip now makes it flash green allowing you to move the start position. Once trimmed, new start position snaps to column one.
-  - You can revert by pressing undo (or reverse the clip and altering as before).
-  - Previously, this was only possible by reversing the audio clip and trimming the start as if it were the end.
-  - This feature is `OFF` by default and can be set to `ON` or `OFF` via `SETTINGS > COMMUNITY FEATURES`.
-
-See this demo for more details:
-[Audio Clip View - Trimming Tips](https://www.youtube.com/watch?v=iWhVUsx40Mg&t=45s&ab_channel=RonCavagnaro).
-
 ### 4.10 Third Party Device Integration
 
 This is largely on the development side and created the start of a system of modules and hook points for enabling
@@ -1301,6 +1230,18 @@ for the Lumi Keys Studio Edition, described below.
       of the builtin scales supported by the Lumi.
     - While Lumi has limited options for MPE separation, it will be configured to align with the dominant MPE range
       defined on the Deluge (upper or lower dominant).
+
+### 4.11.0 - Audio Clip View - Trimming Clips
+
+- ([#3291]) Added a new `STRING_FOR_COMMUNITY_FEATURE_TRIM_FROM_START_OF_AUDIO_CLIP` feature to allow users to trim from the start of a clip without needing to reverse it.
+  - Pressing a pad in the first column of an audio clip now makes it flash green allowing you to move the start position. The new start position snaps to column one.
+  - You can revert to an earlier portion by pressing undo (or reverse the clip and altering as before).
+  - This lets you easily alter the start of an audio clip without time stretching.
+  - Previously, this was only possible by reversing the audio clip and trimming the start as if it were the end.
+  - This feature is `OFF` by default and can be set to `ON` or `OFF` via `SETTINGS > COMMUNITY FEATURES`.
+
+See this demo for more details:
+[Audio Clip View - Trimming Tips](https://www.youtube.com/watch?v=iWhVUsx40Mg&t=45s&ab_channel=RonCavagnaro).
 
 ## 5. Community Features Menu (aka Runtime Settings)
 
@@ -1342,6 +1283,9 @@ Note: these settings are saved to `SETTINGS/CommunityFeatures.XML` on your SD ca
     * When On, the Deluge will illuminate the shift button when shift is active. Mostly useful in conjunction with
       sticky
       shift.
+* `Grain FX (GRFX)`
+    * When On, `GRAIN` will be a selectable option in the `MOD FX TYPE` category. Resource intensive, recommended to
+      only use one instance per song or resample and remove instance afterwards.
 * `Enable DX7 Engine (DX7)`
     * When On, enables access to the DX7 synth engine (see [DX7 Synth Documentation]).
 * `Emulated Display (EMUL)`
@@ -1605,8 +1549,6 @@ different firmware
 
 [#1962]: https://github.com/SynthstromAudible/DelugeFirmware/pull/1962
 
-[#1978]: https://github.com/SynthstromAudible/DelugeFirmware/pull/1978
-
 [#2046]: https://github.com/SynthstromAudible/DelugeFirmware/pull/2046
 
 [#2080]: https://github.com/SynthstromAudible/DelugeFirmware/pull/2080
@@ -1618,10 +1560,6 @@ different firmware
 [#2174]: https://github.com/SynthstromAudible/DelugeFirmware/pull/2166
 
 [#2260]: https://github.com/SynthstromAudible/DelugeFirmware/pull/2260
-
-[#2264]: https://github.com/SynthstromAudible/DelugeFirmware/pull/2264
-
-[#2293]: https://github.com/SynthstromAudible/DelugeFirmware/pull/2293
 
 [#2299]: https://github.com/SynthstromAudible/DelugeFirmware/pull/2299
 
@@ -1695,9 +1633,9 @@ different firmware
 
 [#3195]: https://github.com/SynthstromAudible/DelugeFirmware/pull/3195
 
-[#3079]: https://github.com/SynthstromAudible/DelugeFirmware/pull/3079
+[#3062]: https://github.com/SynthstromAudible/DelugeFirmware/pull/3062
 
-[#3213]: https://github.com/SynthstromAudible/DelugeFirmware/pull/3213
+[#3079]: https://github.com/SynthstromAudible/DelugeFirmware/pull/3079
 
 [#3226]: https://github.com/SynthstromAudible/DelugeFirmware/pull/3226
 
@@ -1717,8 +1655,6 @@ different firmware
 
 [#3425]: https://github.com/SynthstromAudible/DelugeFirmware/pull/3425
 
-[#3794]: https://github.com/SynthstromAudible/DelugeFirmware/pull/3794
-
 [Automation View Documentation]: features/automation_view.md
 
 [Arpeggiator Documentation]: features/arpeggiator.md
@@ -1735,10 +1671,6 @@ different firmware
 
 [DX7 Synth Documentation]: features/dx_synth.md
 
-[Stem Export Documentation]: features/stem_export.md
+[Audio Export Documentation]: features/audio_export.md
 
 [Chord Keyboard Documentation]: features/chord_keyboard.md
-
-[Note / Note Row Editor Documentation]: features/note_noterow_editor.md
-
-[Save / Load Patterns feature ]: features/save_load_patterns.md

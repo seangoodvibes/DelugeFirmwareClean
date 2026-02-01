@@ -56,8 +56,8 @@
 ActionLogger actionLogger{};
 
 ActionLogger::ActionLogger() {
-	firstAction[BEFORE] = nullptr;
-	firstAction[AFTER] = nullptr;
+	firstAction[BEFORE] = NULL;
+	firstAction[AFTER] = NULL;
 }
 
 void ActionLogger::deleteLastActionIfEmpty() {
@@ -104,11 +104,11 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 
 	// If recording arrangement...
 	if (playbackHandler.recording == RecordingMode::ARRANGEMENT) {
-		return nullptr;
+		return NULL;
 
 		// If there's no action for that, we're really screwed, we'd better get out
 		if (!firstAction[BEFORE] || firstAction[BEFORE]->type != ActionType::ARRANGEMENT_RECORD) {
-			return nullptr;
+			return NULL;
 		}
 
 		// Only a couple of kinds of new actions are allowed to add to that action
@@ -118,7 +118,7 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 
 		// Otherwise, not allowed
 		else {
-			return nullptr;
+			return NULL;
 		}
 	}
 
@@ -146,7 +146,7 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 
 		if (!actionMemory) {
 			D_PRINTLN("no ram to create new Action");
-			return nullptr;
+			return NULL;
 		}
 
 		// Store states of every Clip in existence
@@ -158,7 +158,7 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 
 		if (!clipStates) {
 			delugeDealloc(actionMemory);
-			return nullptr;
+			return NULL;
 		}
 
 		newAction = new (actionMemory) Action(newActionType);
@@ -210,7 +210,7 @@ void ActionLogger::updateAction(Action* newAction) {
 		    != currentSong->sessionClips.getNumElements() + currentSong->arrangementOnlyClips.getNumElements()) {
 			newAction->numClipStates = 0;
 			delugeDealloc(newAction->clipStates);
-			newAction->clipStates = nullptr;
+			newAction->clipStates = NULL;
 			D_PRINTLN("discarded clip states");
 		}
 
@@ -655,18 +655,19 @@ currentClipSwitchedOver:
 	}
 
 	if (updateVisually) {
+		UI* currentUI = getCurrentUI();
 
-		if (getCurrentUI() == &instrumentClipView) {
+		if (currentUI == &instrumentClipView) {
 			// If we're not animating away from this view (but something like scrolling sideways would be allowed)
 			if (whichAnimation != Animation::CLIP_MINDER_TO_SESSION
 			    && whichAnimation != Animation::CLIP_MINDER_TO_ARRANGEMENT) {
 				instrumentClipView.recalculateColours();
 				if (whichAnimation == Animation::NONE) {
-					uiNeedsRendering(&instrumentClipView);
+					uiNeedsRendering(currentUI);
 				}
 			}
 		}
-		else if (getCurrentUI() == &automationView) {
+		else if (currentUI == &automationView) {
 			// If we're not animating away from this view (but something like scrolling sideways would be allowed)
 			if (whichAnimation != Animation::CLIP_MINDER_TO_SESSION
 			    && whichAnimation != Animation::CLIP_MINDER_TO_ARRANGEMENT) {
@@ -674,26 +675,26 @@ currentClipSwitchedOver:
 					instrumentClipView.recalculateColours();
 				}
 				if (whichAnimation == Animation::NONE) {
-					uiNeedsRendering(&automationView);
+					uiNeedsRendering(currentUI);
 				}
 			}
 		}
-		else if (getCurrentUI() == &audioClipView) {
+		else if (currentUI == &audioClipView) {
 			if (whichAnimation == Animation::NONE) {
-				uiNeedsRendering(&audioClipView);
+				uiNeedsRendering(currentUI);
 			}
 		}
-		else if (getCurrentUI() == &keyboardScreen) {
+		else if (currentUI == &keyboardScreen) {
 			if (whichAnimation != Animation::ENTER_KEYBOARD_VIEW) {
-				uiNeedsRendering(&keyboardScreen, 0xFFFFFFFF, 0);
+				uiNeedsRendering(currentUI, 0xFFFFFFFF, 0);
 			}
 		}
 		// Got to try this even if we're supposedly doing a horizontal scroll animation or something cos that may have
 		// failed if the Clip wasn't long enough before we did the action->revert() ...
-		else if (getCurrentUI() == &sessionView) {
-			uiNeedsRendering(&sessionView, 0xFFFFFFFF, 0xFFFFFFFF);
+		else if (currentUI == &sessionView) {
+			uiNeedsRendering(currentUI, 0xFFFFFFFF, 0xFFFFFFFF);
 		}
-		else if (getCurrentUI() == &arrangerView) {
+		else if (currentUI == &arrangerView) {
 			arrangerView.repopulateOutputsOnScreen(whichAnimation == Animation::NONE);
 		}
 

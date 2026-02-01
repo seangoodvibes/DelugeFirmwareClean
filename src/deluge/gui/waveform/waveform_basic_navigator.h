@@ -32,13 +32,13 @@ class SampleHolder;
 class WaveformBasicNavigator {
 public:
 	WaveformBasicNavigator();
-	void opened(SampleHolder* range = nullptr);
+	void opened(SampleHolder* range = NULL);
 	int32_t getMaxZoom();
 	bool isZoomedIn();
 
-	bool zoom(int32_t offset, bool shouldAllowExtraScrollRight = false, MarkerColumn* cols = nullptr,
+	bool zoom(int32_t offset, bool shouldAllowExtraScrollRight = false, MarkerColumn* cols = NULL,
 	          MarkerType markerType = MarkerType::NONE);
-	bool scroll(int32_t offset, bool shouldAllowExtraScrollRight = false, MarkerColumn* cols = nullptr);
+	bool scroll(int32_t offset, bool shouldAllowExtraScrollRight = false, MarkerColumn* cols = NULL);
 	void potentiallyAdjustScrollPosition(bool shouldAllowExtraScrollRight = false);
 
 	Sample* sample;

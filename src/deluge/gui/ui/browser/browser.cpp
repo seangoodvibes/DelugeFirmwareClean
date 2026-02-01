@@ -18,7 +18,6 @@
 #include "gui/ui/browser/browser.h"
 #include "definitions_cxx.hpp"
 #include "extern.h"
-#include "fatfs.hpp"
 #include "gui/context_menu/delete_file.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui_timer_manager.h"
@@ -36,7 +35,6 @@
 #include "storage/file_item.h"
 #include "storage/storage_manager.h"
 #include "util/functions.h"
-#include "util/try.h"
 #include <cstring>
 #include <new>
 
@@ -179,7 +177,7 @@ doCull:
 	Error error = fileItems.insertAtIndex(newIndex);
 	if (error != Error::NONE) {
 		if (alreadyCulled) {
-			return nullptr;
+			return NULL;
 		}
 		else {
 			goto doCull;
@@ -271,13 +269,23 @@ Error Browser::readFileItemsForFolder(char const* filePrefixHere, bool allowFold
 		return error;
 	}
 
-	staticDIR =
-	    D_TRY_CATCH(FatFS::Directory::open(currentDir.get()), error, { return fatfsErrorToDelugeError(error); });
+	FRESULT result = f_opendir(&staticDIR, currentDir.get());
+	if (result) {
+		return fresultToDelugeErrorCode(result);
+	}
+
+	/*
+	error = fileItems.allocateMemory(FILE_ITEMS_MAX_NUM_ELEMENTS, false);
+	if (error != Error::NONE) {
+	    f_closedir(&staticDIR);
+	    return error;
+	}
+	*/
 
 	numFileItemsDeletedAtStart = 0;
 	numFileItemsDeletedAtEnd = 0;
-	firstFileItemRemaining = nullptr;
-	lastFileItemRemaining = nullptr;
+	firstFileItemRemaining = NULL;
+	lastFileItemRemaining = NULL;
 	catalogSearchDirection = newCatalogSearchDirection;
 	maxNumFileItemsNow = newMaxNumFileItems;
 	filenameToStartSearchAt = filenameToStartAt;
@@ -296,12 +304,10 @@ Error Browser::readFileItemsForFolder(char const* filePrefixHere, bool allowFold
 		audioFileManager.loadAnyEnqueuedClusters();
 		FilePointer thisFilePointer;
 
-		std::tie(staticFNO, thisFilePointer) = D_TRY_CATCH(staticDIR.read_and_get_filepointer(), error, {
-			break; // Break on error
-		});
+		result = f_readdir_get_filepointer(&staticDIR, &staticFNO, &thisFilePointer); /* Read a directory item */
 
-		if (staticFNO.fname[0] == 0) {
-			break; /* Break on end of dir */
+		if (result != FR_OK || staticFNO.fname[0] == 0) {
+			break; /* Break on error or end of dir */
 		}
 		if (staticFNO.fname[0] == '.') {
 			continue; /* Ignore dot entry */
@@ -381,7 +387,8 @@ nonNumericFile:
 			thisItem->displayName = storedFilenameChars;
 		}
 	}
-	staticDIR.close();
+
+	f_closedir(&staticDIR);
 
 	if (error != Error::NONE) {
 		emptyFileItems();
@@ -827,7 +834,7 @@ noNumberYet:
 		if (mayDefaultToBrandNewNameOnEntry && !direction) {
 pickBrandNewNameIfNoneNominated:
 			if (enteredText.isEmpty()) {
-				error = getUnusedSlot(OutputType::NONE, &enteredText, filePrefix);
+				error = getUnusedSlot(OutputType::NONE, &enteredText, "filePrefix");
 				if (error != Error::NONE) {
 					goto gotErrorAfterAllocating;
 				}
@@ -1527,7 +1534,7 @@ void Browser::displayText(bool blinkImmediately) {
 
 FileItem* Browser::getCurrentFileItem() {
 	if (fileIndexSelected == -1) {
-		return nullptr;
+		return NULL;
 	}
 	return (FileItem*)fileItems.getElementAddress(fileIndexSelected);
 }

@@ -17,6 +17,7 @@
 
 #include "oled.h"
 #include <util/containers.h>
+#include <vector>
 
 #define DEFINE_ICON(name, numBytesTall, ...)                                                                           \
 	static const uint8_t name##_data[] = {__VA_ARGS__};                                                                \
