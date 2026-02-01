@@ -39,7 +39,7 @@ public:
 	void processCurrentPos(ModelStackWithTimelineCounter* modelStack, uint32_t ticksSinceLast) override;
 	void expectNoFurtherTicks(Song* song, bool actuallySoundChange = true) override;
 	Error clone(ModelStackWithTimelineCounter* modelStack, bool shouldFlattenReversing = false) const override;
-	void render(ModelStackWithTimelineCounter* modelStack, int32_t* outputBuffer, int32_t numSamples, int32_t amplitude,
+	void render(ModelStackWithTimelineCounter* modelStack, std::span<q31_t> output, int32_t amplitude,
 	            int32_t amplitudeIncrement, int32_t pitchAdjust);
 	void detachFromOutput(ModelStackWithTimelineCounter* modelStack, bool shouldRememberDrumName,
 	                      bool shouldDeleteEmptyNoteRowsAtEndOfList = false, bool shouldRetainLinksToSounds = false,
@@ -62,17 +62,14 @@ public:
 
 	// we can only do in place overdubs if input monitoring is on right now, recording input seperately might come later
 	// if we're in rows mode then use the old cloning method instead
-	bool shouldCloneForOverdubs() override {
-		return currentSong->sessionLayout == SessionLayoutType::SessionLayoutTypeRows
-		       || !(((AudioOutput*)output)->echoing);
-	};
+	bool shouldCloneForOverdubs() override { return ((AudioOutput*)output)->mode != AudioOutputMode::looper; };
 	Clip* cloneAsNewOverdub(ModelStackWithTimelineCounter* modelStack, OverDubType newOverdubNature) override;
 	int64_t getSamplesFromTicks(int32_t ticks);
 	void unassignVoiceSample(bool wontBeUsedAgain);
 	void resumePlayback(ModelStackWithTimelineCounter* modelStack, bool mayMakeSound = true) override;
 	Error changeOutput(ModelStackWithTimelineCounter* modelStack, Output* newOutput);
 	Error setOutput(ModelStackWithTimelineCounter* modelStack, Output* newOutput,
-	                AudioClip* favourClipForCloningParamManager = NULL);
+	                AudioClip* favourClipForCloningParamManager = nullptr);
 	RGB getColour();
 	bool currentlyScrollableAndZoomable() override;
 	void getScrollAndZoomInSamples(int32_t xScroll, int32_t xZoom, int64_t* xScrollSamples, int64_t* xZoomSamples);
@@ -124,7 +121,7 @@ public:
 
 	ParamManagerForTimeline* getCurrentParamManager() override;
 
-	bool isEmpty(bool displayPopup = true);
+	bool isEmpty(bool displayPopup = true) override;
 
 protected:
 	bool cloneOutput(ModelStackWithTimelineCounter* modelStack) override;

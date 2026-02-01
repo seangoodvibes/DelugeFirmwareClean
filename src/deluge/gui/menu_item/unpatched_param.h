@@ -29,9 +29,13 @@ class UnpatchedParam : public Param, public IntegerContinuous, public MenuItemWi
 public:
 	UnpatchedParam(l10n::String newName, l10n::String title, int32_t newP)
 	    : Param(newP), IntegerContinuous(newName, title) {}
-
+	UnpatchedParam(l10n::String newName, l10n::String title, int32_t newP, RenderingStyle style)
+	    : Param(newP), IntegerContinuous(newName, title), number_style_{style} {}
 	UnpatchedParam(l10n::String newName, int32_t newP) : Param(newP), IntegerContinuous(newName) {}
+	UnpatchedParam(l10n::String newName, int32_t newP, RenderingStyle style)
+	    : Param(newP), IntegerContinuous(newName), number_style_{style} {}
 
+	bool usesAffectEntire() override { return true; }
 	void readCurrentValue() override;
 	void writeCurrentValue() override;
 	ParamDescriptor getLearningThing() final;
@@ -48,8 +52,8 @@ public:
 
 	void unlearnAction() final { MenuItemWithCCLearning::unlearnAction(); }
 	bool allowsLearnMode() final { return MenuItemWithCCLearning::allowsLearnMode(); }
-	void learnKnob(MIDIDevice* fromDevice, int32_t whichKnob, int32_t modKnobMode, int32_t midiChannel) final {
-		MenuItemWithCCLearning::learnKnob(fromDevice, whichKnob, modKnobMode, midiChannel);
+	void learnKnob(MIDICable* cable, int32_t whichKnob, int32_t modKnobMode, int32_t midiChannel) final {
+		MenuItemWithCCLearning::learnKnob(cable, whichKnob, modKnobMode, midiChannel);
 	};
 
 	deluge::modulation::params::Kind getParamKind();
@@ -62,8 +66,15 @@ public:
 		return getValue();
 	}
 
+	[[nodiscard]] RenderingStyle getRenderingStyle() const override {
+		return number_style_.value_or(IntegerContinuous::getRenderingStyle());
+	}
+
 protected:
 	virtual int32_t getFinalValue();
+
+private:
+	std::optional<RenderingStyle> number_style_{std::nullopt};
 };
 
 } // namespace deluge::gui::menu_item

@@ -49,7 +49,7 @@ ParamManager::~ParamManager() {
 #if ALPHA_OR_BETA_VERSION
 ParamManagerForTimeline* ParamManager::toForTimeline() {
 	FREEZE_WITH_ERROR("E407");
-	return NULL;
+	return nullptr;
 }
 
 ParamManagerForTimeline* ParamManagerForTimeline::toForTimeline() {
@@ -303,7 +303,7 @@ bool ParamManager::ensureExpressionParamSetExists(bool forDrum) {
 
 ExpressionParamSet* ParamManager::getOrCreateExpressionParamSet(bool forDrum) {
 	if (!ensureExpressionParamSetExists(forDrum)) {
-		return NULL;
+		return nullptr;
 	}
 
 	return getExpressionParamSet();
@@ -379,7 +379,12 @@ void ParamManagerForTimeline::processCurrentPos(ModelStackWithThreeMainThings* m
 		FOR_EACH_AUTOMATED_PARAM_COLLECTION_DEFINITELY_SOME_START
 
 		summary->paramCollection->processCurrentPos(modelStackWithParamCollection, ticksSkipped, reversed, didPingpong,
-		                                            mayInterpolate);
+		                                            true);
+		// if we can't interpolate by samples then we'll interpolate by ticks here instead
+		if (!mayInterpolate && (summary->whichParamsAreInterpolating[0] != 0u)) {
+			summary->paramCollection->tickTicks(ticksSkipped, modelStackWithParamCollection);
+			ticksTilNextEvent = 0;
+		}
 		ticksTilNextEvent = std::min(ticksTilNextEvent, summary->paramCollection->ticksTilNextEvent);
 
 		FOR_EACH_AUTOMATED_PARAM_COLLECTION_DEFINITELY_SOME_END

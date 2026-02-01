@@ -20,9 +20,6 @@
 #include "model/timeline_counter.h"
 #include "modulation/automation/auto_param.h"
 
-ModControllable::ModControllable() {
-}
-
 // modelStack->autoParam will be NULL in this rare case!!
 int32_t ModControllable::getKnobPosForNonExistentParam(int32_t whichModEncoder, ModelStackWithAutoParam* modelStack) {
 	return -64;
@@ -30,7 +27,7 @@ int32_t ModControllable::getKnobPosForNonExistentParam(int32_t whichModEncoder, 
 
 void setTheAutoParamToNull(ModelStackWithThreeMainThings* modelStack) {
 	ModelStackWithAutoParam* modelStackWithAutoParam = (ModelStackWithAutoParam*)modelStack;
-	modelStackWithAutoParam->autoParam = NULL;
+	modelStackWithAutoParam->autoParam = nullptr;
 }
 
 ModelStackWithAutoParam* ModControllable::getParamFromModEncoder(int32_t whichModEncoder,
@@ -40,7 +37,7 @@ ModelStackWithAutoParam* ModControllable::getParamFromModEncoder(int32_t whichMo
 	return (ModelStackWithAutoParam*)modelStack;
 }
 
-ModelStackWithAutoParam* ModControllable::getParamFromMIDIKnob(MIDIKnob* knob,
+ModelStackWithAutoParam* ModControllable::getParamFromMIDIKnob(MIDIKnob& knob,
                                                                ModelStackWithThreeMainThings* modelStack) {
 
 	setTheAutoParamToNull(modelStack);
@@ -48,5 +45,5 @@ ModelStackWithAutoParam* ModControllable::getParamFromMIDIKnob(MIDIKnob* knob,
 }
 
 uint8_t* ModControllable::getModKnobMode() {
-	return NULL;
+	return nullptr;
 }

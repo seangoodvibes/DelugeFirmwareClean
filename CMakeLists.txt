@@ -5,14 +5,14 @@ set(CMAKE_TOOLCHAIN_FILE ${CMAKE_CURRENT_LIST_DIR}/scripts/cmake/CMakeToolchainD
 
 project(Deluge
     LANGUAGES CXX C ASM
-    VERSION 1.2.0
+    VERSION 1.3.0
 )
 include(FetchContent)
 include(ProcessorCount)
 ProcessorCount(HOST_NUM_CORES)
 
 # Create our version string
-set(RELEASE_TYPE "release" CACHE STRING "The type of releasepack to build")
+set(RELEASE_TYPE "dev" CACHE STRING "The type of releasepack to build")
 set_property(CACHE RELEASE_TYPE PROPERTY STRINGS dev nightly alpha beta rc release)
 
 if(RELEASE_TYPE STREQUAL "release")
@@ -21,43 +21,9 @@ else()
     set(SEMVER_PRERELEASE_ID "-${RELEASE_TYPE}")
 endif()
 
-if(CMAKE_HOST_WIN32)
-  # Find python by ourselves, since on windows the find_package lookup
-  # seems to fail
-  set(Python_EXECUTABLE "$ENV{DBT_TOOLCHAIN_ROOT}/python/python.exe")
-  IF(EXISTS ${Python_EXECUTABLE})
-    execute_process(
-      COMMAND ${Python_EXECUTABLE} -c "import platform; print(platform.python_version())"
-      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-      OUTPUT_VARIABLE Python_VERSION
-      RESULT_VARIABLE Python_RESULT
-      OUTPUT_STRIP_TRAILING_WHITESPACE
-    )
-    if(NOT ${Python_RESULT} AND NOT ${Python_VERSION} STREQUAL "")
-      set(Python_Interpreter_FOUND 1)
-    else()
-      message(FATAL_ERROR "Python found at ${Python_EXECUTABLE} but failed to get version number")
-    endif()
-  else()
-    set(Python_Interpreter_FOUND 0)
-  endif()
-else()
-  find_package(Python COMPONENTS Interpreter)
-endif()
-
-if (Python_Interpreter_FOUND)
-    message(VERBOSE "python found: ${Python_EXECUTABLE} version ${Python_VERSION}")
-else()
-    message(FATAL_ERROR "Python not found")
-endif(Python_Interpreter_FOUND)
-
-find_package(Git)
-
-if(GIT_FOUND)
-    message(VERBOSE "git found: ${GIT_EXECUTABLE} version ${GIT_VERSION_STRING}")
-else()
-    message(FATAL_ERROR "Git not found. Check your path.")
-endif(GIT_FOUND)
+set(Python_ROOT $ENV{DBT_TOOLCHAIN_ROOT}/python CACHE STRING "Path to the Python installation")
+find_package(Python REQUIRED COMPONENTS Interpreter)
+find_package(Git REQUIRED)
 
 # Get the result of "git rev-parse --short HEAD"
 execute_process(
@@ -128,6 +94,10 @@ if(DOXYGEN_FOUND)
     endif()
 
     set(DOXYGEN_PROJECT_NAME "Deluge Firmware")
+    string(TIMESTAMP BRIEF "Build date: %Y.%m.%d")
+    set(DOXYGEN_PROJECT_BRIEF ${BRIEF})
+    set(DOXYGEN_PROJECT_LOGO assets/DelugeLogo.png)
+    set(DOXYGEN_HTML_FOOTER assets/DoxygenFooter.html)
     set(DOXYGEN_RECURSIVE YES)
     set(DOXYGEN_EXAMPLE_RECURSIVE YES)
 
@@ -141,21 +111,41 @@ if(DOXYGEN_FOUND)
     set(DOXYGEN_HTML_EXTRA_STYLESHEET "${doxygen-awesome-css_SOURCE_DIR}/doxygen-awesome.css")
 
     set(DOXYGEN_CREATE_SUBDIRS YES)
+    set(DOXYGEN_CREATE_SUBDIRS_LEVEL 1) # 32 subdirectories w/~200 files each. 
     set(DOXYGEN_EXTRACT_PRIVATE YES)
-    set(DOXYGEN_INTERNAL_DOCS YES)
-    set(DOXYGEN_SOURCE_BROWSER YES)
+    set(DOXYGEN_INTERNAL_DOCS NO)
+    set(DOXYGEN_SOURCE_BROWSER NO)
+    set(DOXYGEN_QUIET YES)
+    set(DOXYGEN_WARNINGS NO)
+    set(DOXYGEN_WARN_IF_UNDOCUMENTED NO)
+    set(DOXYGEN_WARN_IF_DOC_ERROR NO)
+    set(DOXYGEN_WARN_IF_INCOMPLETE_DOC NO)
+    set(DOXYGEN_DOT_GRAPH_MAX_NODES 100)
+    set(DOXYGEN_GRAPHICAL_HIERARCHY NO)
+    set(DOXYGEN_DIRECTORY_GRAPH NO)
+    set(DOXYGEN_DOT_CLEANUP NO)
+
+    # README.md files in source directories are
+    # revealed in their directory detail page instead
+    # of in 'Related Pages'.  Added in doxygen version 1.13. 
+    set(DOXYGEN_IMPLICIT_DIR_DOCS YES)
 
     # set(DOXYGEN_CLANG_ASSISTED_PARSING YES)
     # SET(DOXYGEN_CLANG_DATABASE_PATH build)
 
-    set(DOXYGEN_USE_MDFILE_AS_MAINPAGE README.md)
+    set(DOXYGEN_USE_MDFILE_AS_MAINPAGE ./README.md)
 
     file(GLOB markdown_SOURCES *.md)
 
     file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/assets
         DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/html/)
 
-    doxygen_add_docs(doxygen ${markdown_SOURCES} docs src/deluge build/src/deluge)
+    # 1) Removed 'docs' directory to exclude files 
+    # with relative links to GitHub repository
+    # leaving doxygen to generate just the API documentation.
+    # 2) removed build/src/deluge so completion does not depends on build release
+    # Doxygen fails with error after a 'dbt clean' when build/src/deluge is included
+    doxygen_add_docs(doxygen ${markdown_SOURCES} src/deluge)
 else(DOXYGEN_FOUND)
     message(WARNING
         "Doxygen needs to be installed to generate documentation."
@@ -184,21 +174,19 @@ add_compile_options(
     # Link time optimizations
     $<$<CONFIG:RELEASE,RELWITHDEBINFO>:-flto=auto>
     $<$<CONFIG:RELEASE,RELWITHDEBINFO>:-fuse-linker-plugin>
+    $<$<CONFIG:RELEASE,RELWITHDEBINFO>:-fdevirtualize-at-ltrans>
     -ffunction-sections
     -fdata-sections
     -DUSE_TASK_MANAGER
 
     # C++ stuff
     $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>
-    $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>
     $<$<COMPILE_LANGUAGE:CXX>:-fno-use-cxa-atexit>
     $<$<COMPILE_LANGUAGE:CXX>:-fno-threadsafe-statics>
 
     # ASM stuff
     $<$<COMPILE_LANGUAGE:ASM>:-x>
     $<$<COMPILE_LANGUAGE:ASM>:assembler-with-cpp>
-
-
 )
 
 # Add libraries
@@ -209,7 +197,8 @@ add_executable(deluge)
 
 # Link external libraries
 target_link_libraries(deluge PUBLIC
-    argon
+        argon
+        etl::etl
 )
 
 option(MAINTAINER_MODE "Enables all warnings and errors" OFF)
@@ -221,15 +210,20 @@ list(APPEND DELUGE_COMMON_COMPILE_OPTIONS
     $<$<AND:$<BOOL:${MAINTAINER_MODE}>,$<CXX_COMPILER_ID:GNU>>:-fanalyzer> # static analysis
 
     # Warnings
+    -Warray-bounds=1
+    -Wnull-dereference
+    -Wparentheses
+    -Wsequence-point
+    -Werror=switch
     $<$<BOOL:${MAINTAINER_MODE}>:-Wextra>
     $<$<BOOL:${MAINTAINER_MODE}>:-Wall>
     $<$<BOOL:${MAINTAINER_MODE}>:-Wabi>
     $<$<BOOL:${MAINTAINER_MODE}>:-Wpedantic>
-    $<$<CONFIG:DEBUG>:-Wnull-dereference>
     $<$<CONFIG:DEBUG>:-Wno-psabi>
     $<$<CONFIG:DEBUG>:-Wno-unused-parameter>
 
     $<$<CONFIG:DEBUG>:-Werror=write-strings>
+
     # Offsetof for non standard types is supported in GCC,
     # if another compiler does not support it they are obligated to error
 
@@ -262,9 +256,6 @@ set(NMDUMP_FILE $<CONFIG>/deluge${EXECUTABLE_VERSION_SUFFIX}.nmdump)
 # add link options to generate memory map
 target_link_options(deluge PUBLIC
 
-    # use newlib nano
-    --specs=nano.specs
-
     -T ${PROJECT_SOURCE_DIR}/linker_script_rz_a1l.ld
     LINKER:-Map=${MAP_FILE}
     LINKER:--cref
@@ -273,7 +264,6 @@ target_link_options(deluge PUBLIC
 
     # Enabled to generate a full ELF, objcopy will do the stripping
     # $<$<CONFIG:RELEASE>:LINKER:--strip-all> # Strip
-
     -nostartfiles # Don't emit startfiles
 
     # Print details
@@ -296,7 +286,6 @@ add_custom_command(TARGET deluge
         COMMAND ${CMAKE_OBJCOPY} -O binary -S $<TARGET_FILE:deluge> ${BIN_FILE}
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
         COMMENT "Objcopying deluge to firmware ${BIN_FILE}"
-        DEPENDS deluge
         BYPRODUCTS ${BIN_FILE})
 
 # generate .hex firmware file
@@ -305,7 +294,6 @@ add_custom_command(TARGET deluge
         COMMAND ${CMAKE_OBJCOPY} -O ihex -S $<TARGET_FILE:deluge> ${HEX_FILE}
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
         COMMENT "Objcopying deluge to firmware ${HEX_FILE}"
-        DEPENDS deluge
         BYPRODUCTS ${HEX_FILE})
 
 # # generate .objdump file
@@ -323,7 +311,6 @@ add_custom_command(TARGET deluge
         COMMAND ${CMAKE_NM} -t d -S -C -r --special-syms --size-sort $<TARGET_FILE:deluge> > ${NMDUMP_FILE}
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
         COMMENT "NM dumping deluge firmware ${NMDUMP_FILE}"
-        DEPENDS deluge
         BYPRODUCTS ${NMDUMP_FILE}
 )
 
@@ -332,7 +319,6 @@ add_custom_command(TARGET deluge
     POST_BUILD
         COMMAND ${CMAKE_SIZE} $<TARGET_FILE:deluge>
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-        DEPENDS deluge
 )
 
 # Clean up artefacts

@@ -20,6 +20,8 @@
 #include "gui/menu_item/automation/automation.h"
 #include "gui/menu_item/menu_item.h"
 #include <cstdint>
+
+class SoundDrum;
 class ParamSet;
 class ModelStackWithAutoParam;
 
@@ -39,7 +41,7 @@ public:
 
 	uint8_t p;
 
-	virtual ModelStackWithAutoParam* getModelStackWithParam(void* memory);
+	ModelStackWithAutoParam* getModelStackWithParam(void* memory) override;
 
 protected:
 	virtual ParamSet* getParamSet() = 0;

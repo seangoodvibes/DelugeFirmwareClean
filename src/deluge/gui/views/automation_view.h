@@ -61,7 +61,6 @@ public:
 	// ui
 	UIType getUIType() override { return UIType::AUTOMATION; }
 	AutomationSubType getAutomationSubType();
-	const char* getName() override { return "automation_view"; }
 
 	// rendering
 	bool possiblyRefreshAutomationEditorGrid(Clip* clip, deluge::modulation::params::Kind paramKind, int32_t paramID);
@@ -91,8 +90,8 @@ public:
 	int32_t navSysId;
 
 	// vertical encoder action
-	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine);
-	ActionResult scrollVertical(int32_t scrollAmount);
+	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine) override;
+	ActionResult scrollVertical(int32_t scrollAmount, ModelStackWithTimelineCounter* modelStack);
 	void potentiallyVerticalScrollToSelectedDrum(InstrumentClip* clip, Output* output);
 
 	// mod encoder action
@@ -113,7 +112,9 @@ public:
 	void notifyPlaybackBegun() override;
 
 	// used to identify the UI as a clip UI or not.
-	ClipMinder* toClipMinder() override { return getAutomationSubType() == AutomationSubType::ARRANGER ? NULL : this; }
+	ClipMinder* toClipMinder() override {
+		return getAutomationSubType() == AutomationSubType::ARRANGER ? nullptr : this;
+	}
 
 	void setAutomationParamType();
 
@@ -134,12 +135,10 @@ public:
 	// public so instrument clip view can access it
 	void initParameterSelection(bool updateDisplay = true);
 	bool onArrangerView;
-	bool noteRowFlashOn;
 
 	// public so uiTimerManager can access it
 	void blinkInterpolationShortcut();
 	void blinkPadSelectionShortcut();
-	void blinkSelectedNoteRow(int32_t whichMainRows = 0);
 
 	// public so menu can access it
 	bool onMenuView;
@@ -149,7 +148,6 @@ public:
 	                                      int32_t knobPosRight);
 	void resetInterpolationShortcutBlinking();
 	void resetPadSelectionShortcutBlinking();
-	void resetSelectedNoteRowBlinking();
 	AutomationParamType automationParamType;
 	bool getAffectEntire() override;
 
@@ -158,7 +156,6 @@ public:
 
 private:
 	// button action functions
-	bool handleScaleButtonAction(InstrumentClip* instrumentClip, OutputType outputType, bool on);
 	void handleSessionButtonAction(Clip* clip, bool on);
 	void handleKeyboardButtonAction(bool on);
 	void handleClipButtonAction(bool on, bool isAudioClip);
@@ -182,15 +179,12 @@ private:
 	                       OutputType outputType, int32_t effectiveLength, int32_t x, int32_t y, int32_t velocity,
 	                       int32_t xScroll, int32_t xZoom, SquareInfo& squareInfo);
 	bool toggleAutomationInterpolation();
-	bool toggleVelocityPadSelectionMode(SquareInfo& squareInfo);
 	bool toggleAutomationPadSelectionMode(ModelStackWithAutoParam* modelStackWithParam, int32_t effectiveLength,
 	                                      int32_t xScroll, int32_t xZoom);
 	void handleParameterSelection(Clip* clip, Output* output, OutputType outputType, int32_t xDisplay,
 	                              int32_t yDisplay);
 	void noteEditPadAction(ModelStackWithNoteRow* modelStackWithNoteRow, NoteRow* noteRow, InstrumentClip* clip,
 	                       int32_t x, int32_t y, int32_t velocity, int32_t effectiveLength, SquareInfo& squareInfo);
-	void velocityPadSelectionAction(ModelStackWithNoteRow* modelStackWithNoteRow, InstrumentClip* clip, int32_t x,
-	                                int32_t y, int32_t velocity, SquareInfo& squareInfo);
 	void velocityEditPadAction(ModelStackWithNoteRow* modelStackWithNoteRow, NoteRow* noteRow, InstrumentClip* clip,
 	                           int32_t x, int32_t y, int32_t velocity, int32_t effectiveLength, SquareInfo& squareInfo);
 	int32_t getVelocityFromY(int32_t y);
@@ -274,10 +268,6 @@ private:
 	                                       bool modEncoderAction);
 	void renderNoteEditorDisplay7SEG(InstrumentClip* clip, OutputType outputType, int32_t knobPosLeft);
 
-	// Enter/Exit Scale Mode
-	void enterScaleMode(uint8_t yDisplay = 255);
-	void exitScaleMode();
-
 	// Horizontal Encoder Action
 	void shiftAutomationHorizontally(ModelStackWithAutoParam* modelStackWithParam, int32_t offset,
 	                                 int32_t effectiveLength);
@@ -350,8 +340,6 @@ private:
 	bool interpolationShortcutBlinking;
 	bool padSelectionShortcutBlinking;
 
-	bool noteRowBlinking;
-
 	bool padSelectionOn;
 	bool multiPadPressActive;
 	bool middlePadPressSelected;
@@ -360,8 +348,6 @@ private:
 	int32_t rightPadSelectedX;
 	int32_t rightPadSelectedY;
 	int32_t lastPadSelectedKnobPos;
-	int32_t numNotesSelected;
-	int32_t selectedPadPressed;
 
 	bool playbackStopped;
 

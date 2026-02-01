@@ -18,9 +18,11 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "dsp/envelope_follower/absolute_value.h"
 #include "dsp/stereo_sample.h"
 #include "fatfs/fatfs.hpp"
 #include <cstddef>
+#include <gsl/gsl>
 #include <optional>
 
 enum class MonitoringAction {
@@ -51,7 +53,8 @@ public:
 	Error setup(int32_t newNumChannels, AudioInputChannel newMode, bool newKeepingReasons,
 	            bool shouldRecordExtraMargins, AudioRecordingFolder newFolderID, int32_t buttonPressLatency,
 	            Output* outputRecordingFrom);
-	void feedAudio(int32_t* inputAddress, int32_t numSamples, bool applyGain = false, uint8_t gainToApply = 5);
+	void setRecordingThreshold();
+	void feedAudio(std::span<StereoSample> input, bool applyGain = false, uint8_t gainToApply = 5);
 	Error cardRoutine();
 	void endSyncedRecording(int32_t buttonLatencyForTempolessRecording);
 	bool inputLooksDifferential();
@@ -66,7 +69,7 @@ public:
 
 	SampleRecorder* next;
 
-	Sample* sample;
+	gsl::owner<Sample*> sample;
 
 	int32_t numSamplesToRunBeforeBeginningCapturing;
 	uint32_t numSamplesBeenRunning;
@@ -112,6 +115,7 @@ public:
 	bool recordingExtraMargins = false;
 	bool pointerHeldElsewhere = false;
 	bool capturedTooMuch = false;
+	bool thresholdRecording = false;
 
 	// Most of these are not captured in the case of BALANCED input for AudioClips
 	bool recordingClippedRecently;
@@ -128,6 +132,8 @@ public:
 
 	uint32_t audioDataLengthBytesAsWrittenToFile;
 	uint32_t loopEndSampleAsWrittenToFile;
+
+	float startValueThreshold;
 
 	int32_t* sourcePos;
 
@@ -148,4 +154,5 @@ private:
 	void detachSample();
 	Error truncateFileDownToSize(uint32_t newFileSize);
 	Error writeOneCompletedCluster();
+	AbsValueFollower envelopeFollower{};
 };

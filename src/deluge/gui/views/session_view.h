@@ -41,32 +41,28 @@ extern float getTransitionProgress();
 
 constexpr uint32_t kGridHeight = kDisplayHeight;
 
-// Clip Group colours
-extern const uint8_t numDefaultClipGroupColours;
-extern const uint8_t defaultClipGroupColours[];
-
 class SessionView final : public ClipNavigationTimelineView {
 public:
 	SessionView();
-	bool getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows);
-	bool opened();
-	void focusRegained();
+	bool getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) override;
+	bool opened() override;
+	void focusRegained() override;
 
-	const char* getName() { return "session_view"; }
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine);
+	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
 	ActionResult clipCreationButtonPressed(hid::Button i, bool on, bool routine);
-	ActionResult padAction(int32_t x, int32_t y, int32_t velocity);
-	ActionResult horizontalEncoderAction(int32_t offset);
-	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine);
+	ActionResult padAction(int32_t x, int32_t y, int32_t velocity) override;
+	ActionResult horizontalEncoderAction(int32_t offset) override;
+	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine) override;
 	bool renderSidebar(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
-	                   uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth]);
+	                   uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth]) override;
 	void removeClip(Clip* clip);
 	void redrawClipsOnScreen(bool doRender = true);
-	uint32_t getMaxZoom();
+	uint32_t getMaxZoom() override;
 	void cloneClip(uint8_t yDisplayFrom, uint8_t yDisplayTo);
 	bool renderRow(ModelStack* modelStack, uint8_t yDisplay, RGB thisImage[kDisplayWidth + kSideBarWidth],
 	               uint8_t thisOccupancyMask[kDisplayWidth + kSideBarWidth], bool drawUndefinedArea = true);
-	void graphicsRoutine();
+	void graphicsRoutine() override;
+	void potentiallyUpdateCompressorLEDs();
 	int32_t displayLoopsRemainingPopup(bool ephemeral = false);
 	void potentiallyRenderClipLaunchPlayhead(bool reallyNoTickSquare, int32_t sixteenthNotesRemaining);
 	void requestRendering(UI* ui, uint32_t whichMainRows = 0xFFFFFFFF, uint32_t whichSideRows = 0xFFFFFFFF);
@@ -74,32 +70,33 @@ public:
 	int32_t getClipPlaceOnScreen(Clip* clip);
 	void drawStatusSquare(uint8_t yDisplay, RGB thisImage[]);
 	void drawSectionSquare(uint8_t yDisplay, RGB thisImage[]);
-	bool calculateZoomPinSquares(uint32_t oldScroll, uint32_t newScroll, uint32_t newZoom, uint32_t oldZoom);
-	uint32_t getMaxLength();
-	bool setupScroll(uint32_t oldScroll);
+	bool calculateZoomPinSquares(uint32_t oldScroll, uint32_t newScroll, uint32_t newZoom, uint32_t oldZoom) override;
+	uint32_t getMaxLength() override;
+	bool setupScroll(uint32_t oldScroll) override;
 	uint32_t getClipLocalScroll(Clip* loopable, uint32_t overviewScroll, uint32_t xZoom);
 	void flashPlayRoutine();
 
-	void modEncoderButtonAction(uint8_t whichModEncoder, bool on);
-	void modButtonAction(uint8_t whichButton, bool on);
-	void selectEncoderAction(int8_t offset);
-	ActionResult timerCallback();
-	void noteRowChanged(InstrumentClip* clip, NoteRow* noteRow);
+	void modEncoderButtonAction(uint8_t whichModEncoder, bool on) override;
+	void modButtonAction(uint8_t whichButton, bool on) override;
+	void selectEncoderAction(int8_t offset) override;
+	ActionResult timerCallback() override;
+	void noteRowChanged(InstrumentClip* clip, NoteRow* noteRow) override;
 	void setLedStates();
 	void editNumRepeatsTilLaunch(int32_t offset);
-	uint32_t getGreyedOutRowsNotRepresentingOutput(Output* output);
+	uint32_t getGreyedOutRowsNotRepresentingOutput(Output* output) override;
 	bool renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
-	                    uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], bool drawUndefinedArea = true);
-	void midiLearnFlash();
+	                    uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], bool drawUndefinedArea = true) override;
+	void midiLearnFlash() override;
 
-	void transitionToViewForClip(Clip* clip = NULL);
+	void transitionToViewForClip(Clip* clip = nullptr);
 	void transitionToSessionView();
 	void finishedTransitioningHere();
-	void playbackEnded();
-	void clipNeedsReRendering(Clip* clip);
-	void sampleNeedsReRendering(Sample* sample);
+	void playbackEnded() override;
+	void clipNeedsReRendering(Clip* clip) override;
+	void sampleNeedsReRendering(Sample* sample) override;
 	Clip* getClipOnScreen(int32_t yDisplay);
-	void modEncoderAction(int32_t whichModEncoder, int32_t offset);
+	Output* getOutputFromPad(int32_t x, int32_t y);
+	void modEncoderAction(int32_t whichModEncoder, int32_t offset) override;
 	ActionResult verticalScrollOneSquare(int32_t direction);
 
 	void renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) override;
@@ -122,13 +119,17 @@ public:
 	int8_t selectedMacro = -1;
 
 	Clip* getClipForLayout();
+	int32_t getClipIndexForLayout();
+
+	void copyClipName(Clip* source, Clip* target, Output* targetOutput);
 
 	// Members for grid layout
 	inline bool gridFirstPadActive() { return (gridFirstPressedX != -1 && gridFirstPressedY != -1); }
 	ActionResult gridHandlePads(int32_t x, int32_t y, int32_t on);
+	ActionResult gridHandleScroll(int32_t offsetX, int32_t offsetY);
 
 	// ui
-	UIType getUIType() { return UIType::SESSION; }
+	UIType getUIType() override { return UIType::SESSION; }
 
 	Clip* createNewClip(OutputType outputType, int32_t yDisplay);
 	bool createClip{false};
@@ -138,7 +139,10 @@ public:
 	void enterMacrosConfigMode();
 	void exitMacrosConfigMode();
 	char const* getMacroKindString(SessionMacroKind kind);
-	ActionResult gridHandleScroll(int32_t offsetX, int32_t offsetY);
+
+	// Midi learn mode
+	void enterMidiLearnMode();
+	void exitMidiLearnMode();
 
 	// display tempo
 	void displayPotentialTempoChange(UI* ui);
@@ -152,6 +156,9 @@ public:
 
 	// convert instrument clip to audio clip
 	void replaceInstrumentClipWithAudioClip(Clip* clip);
+
+	// pulse selected clip in grid view
+	void gridPulseSelectedClip();
 
 private:
 	// These and other (future) commandXXX methods perform actions triggered by HID, but contain
@@ -188,6 +195,7 @@ private:
 	void renderLayoutChange(bool displayPopup = true);
 	void selectSpecificLayout(SessionLayoutType layout);
 	SessionLayoutType previousLayout;
+	SessionGridMode previousGridModeActive;
 
 	bool sessionButtonActive = false;
 	bool sessionButtonUsed = false;
@@ -202,12 +210,13 @@ private:
 	bool gridRenderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
 	                        uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], bool drawUndefinedArea = true);
 
-	RGB gridRenderClipColor(Clip* clip);
+	RGB gridRenderClipColor(Clip* clip, int32_t x, int32_t y, bool renderPulse = true);
 
 	ActionResult gridHandlePadsEdit(int32_t x, int32_t y, int32_t on, Clip* clip);
 	ActionResult gridHandlePadsLaunch(int32_t x, int32_t y, int32_t on, Clip* clip);
 	ActionResult gridHandlePadsLaunchImmediate(int32_t x, int32_t y, int32_t on, Clip* clip);
 	ActionResult gridHandlePadsLaunchWithSelection(int32_t x, int32_t y, int32_t on, Clip* clip);
+	void gridHandlePadsWithMidiLearnPressed(int32_t x, int32_t on, Clip* clip);
 	ActionResult gridHandlePadsMacros(int32_t x, int32_t y, int32_t on, Clip* clip);
 	void gridHandlePadsLaunchToggleArming(Clip* clip, bool immediate);
 
@@ -246,7 +255,7 @@ private:
 	void gridStartSection(uint32_t section, bool instant);
 	void gridToggleClipPlay(Clip* clip, bool instant);
 
-	const uint32_t gridTrackCount();
+	[[nodiscard]] const size_t gridTrackCount() const;
 	uint32_t gridClipCountForTrack(Output* track);
 	uint32_t gridTrackIndexFromTrack(Output* track, uint32_t maxTrack);
 	Output* gridTrackFromIndex(uint32_t trackIndex, uint32_t maxTrack);
@@ -256,8 +265,10 @@ private:
 	int32_t gridTrackIndexFromX(uint32_t x, uint32_t maxTrack);
 	Output* gridTrackFromX(uint32_t x, uint32_t maxTrack);
 	Clip* gridClipFromCoords(uint32_t x, uint32_t y);
+	int32_t gridClipIndexFromCoords(uint32_t x, uint32_t y);
+	Cartesian gridXYFromClip(Clip& clip);
 
-	inline void gridSetDefaultMode() {
+	void gridSetDefaultMode() {
 		switch (FlashStorage::defaultGridActiveMode) {
 		case GridDefaultActiveModeGreen: {
 			gridModeSelected = SessionGridModeLaunch;
@@ -267,10 +278,42 @@ private:
 			gridModeSelected = SessionGridModeEdit;
 			break;
 		}
+		// explicit fallthrough cases
+		case GridDefaultActiveModeSelection: // handled outside
+		case GridDefaultActiveModeMaxElement:;
 		}
 	}
+
 	void setupTrackCreation() const;
 	void exitTrackCreation();
+
+	// selected clip pulsing in grid view
+
+	/// @brief disable selected clip pulsing
+	void gridStopSelectedClipPulsing();
+
+	/// @brief reset blend position for pulse
+	void gridResetSelectedClipPulseProgress();
+
+	/// @brief render pulse for selected clip
+	void gridSelectClipForPulsing(Clip& clip);
+
+	/// @brief check if we should stop pulsing
+	bool gridCheckForPulseStop();
+
+	bool gridSelectedClipPulsing = false;   // are we doing any pulsing
+	Clip* selectedClipForPulsing = nullptr; // selected clip we are pulsing
+	RGB gridSelectedClipRenderedColour;     // last pulse colour we rendered
+	bool blendDirection = false;            // direction we're blending towards
+	int32_t progress = 0;                   // pulse blend slider position
+
+	static constexpr int32_t kMinProgress = 1;                           // min position to reach in blend slider
+	static constexpr int32_t kMaxProgressFull = (65535 / 100) * 60;      // max position to reach for unmuted clip
+	static constexpr int32_t kMaxProgressDim = 1000;                     // max position to reach for muted clip
+	static constexpr int32_t kPulseRate = 50;                            // speed of timer in ms
+	static constexpr int32_t kBlendRate = 60;                            // speed of blending colours
+	static constexpr int32_t kBlendOffsetFull = kPulseRate * kBlendRate; // amount to move slider for unmuted clip
+	static constexpr int32_t kBlendOffsetDim = kPulseRate;               // amount to move slider for muted clip
 };
 
 extern SessionView sessionView;

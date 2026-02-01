@@ -1,8 +1,6 @@
 from functools import partial
-import itertools
 import multiprocessing
 import os
-import re
 import subprocess
 import sys
 import shutil
@@ -10,6 +8,12 @@ import sysconfig
 from pathlib import Path
 import time
 import fileinput
+
+
+def install_rtmidi():
+    subprocess.check_call(
+        [sys.executable, "-m", "pip", "install", "python-rtmidi==1.5.8"]
+    )
 
 
 def run(args, redirect_input: bool = True, redirect_output: bool = True):
@@ -83,7 +87,7 @@ def progressbar(it, prefix: str, size: int = 60, out=sys.stdout):
     def show(j):
         x = int(size * j / count)
         print(
-            f"{prefix}[{u'#'*x}{('-'*(size-x))}] {j}/{count}",
+            f"{prefix}[{'#' * x}{('-' * (size - x))}] {j}/{count}",
             end="\r",
             file=out,
             flush=True,
@@ -141,7 +145,7 @@ def do_parallel_progressbar(func, it, prefix: str, size: int = 60, out=sys.stdou
     def show(j):
         x = int(size * j / count)
         print(
-            f"{prefix}[{u'#'*x}{('-'*(size-x))}] {j}/{count}",
+            f"{prefix}[{'#' * x}{('-' * (size - x))}] {j}/{count}",
             end="\r",
             file=out,
             flush=True,

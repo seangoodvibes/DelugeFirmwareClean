@@ -36,17 +36,12 @@ Error SlotBrowser::beginSlotSession(bool shouldDrawKeys, bool allowIfNoFolder) {
 
 	// We want to check the SD card is generally working here, so that if not, we can exit out before drawing the QWERTY
 	// keyboard.
-	Error error = storageManager.initSD();
+	Error error = StorageManager::initSD();
 	if (error != Error::NONE) {
 		return error;
 	}
 
 	// But we won't try to open the folder yet, because we don't yet know what it should be.
-
-	/*
-	FRESULT result = f_opendir(&staticDIR, currentDir.get());
-	if (result != FR_OK && !allowIfNoFolder) return false;
-*/
 
 	bool success = Browser::opened();
 	if (!success) {
@@ -228,7 +223,12 @@ Error SlotBrowser::getCurrentFilePath(String* path) {
 	if (error != Error::NONE) {
 		return error;
 	}
+	if (writeJsonFlag) {
+		error = path->concatenate(".Json");
+	}
+	else {
+		error = path->concatenate(".XML");
+	}
 
-	error = path->concatenate(".XML");
 	return error;
 }

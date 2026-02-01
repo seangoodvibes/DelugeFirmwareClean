@@ -1,9 +1,7 @@
-from dmui.dsl import *
 from dmui.visitor import CppEmitter, DocEmitter
 import dmenus
 import argparse
 import json
-import sys
 
 top_level_menus = (
     [
@@ -11,8 +9,9 @@ top_level_menus = (
         dmenus.compressor.menu,
         dmenus.unison.menu,
     ]
-    + dmenus.envelopes.menus
     + dmenus.oscillator.menus
+    + dmenus.envelope.menus
+    + dmenus.lfo.menus
 )
 
 

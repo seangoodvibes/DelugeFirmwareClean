@@ -16,6 +16,7 @@
  */
 
 #include "processing/engines/audio_engine.h"
+#include "definitions.h"
 #include "definitions_cxx.hpp"
 #include "dsp/reverb/reverb.hpp"
 #include "dsp/timestretch/time_stretcher.h"
@@ -40,7 +41,7 @@
 #include "model/song/song.h"
 #include "model/voice/voice.h"
 #include "model/voice/voice_sample.h"
-#include "model/voice/voice_vector.h"
+#include "modulation/envelope.h"
 #include "modulation/patch/patch_cable_set.h"
 #include "processing/audio_output.h"
 #include "processing/engines/cv_engine.h"
@@ -50,16 +51,22 @@
 #include "processing/sound/sound_drum.h"
 #include "processing/sound/sound_instrument.h"
 #include "processing/stem_export/stem_export.h"
+#include "scheduler_api.h"
 #include "storage/audio/audio_file_manager.h"
 #include "storage/flash_storage.h"
 #include "storage/multi_range/multisample_range.h"
 #include "storage/storage_manager.h"
-#include "task_scheduler.h"
 #include "timers_interrupts/timers_interrupts.h"
 #include "util/functions.h"
 #include "util/misc.h"
+#include <algorithm>
+#include <bits/ranges_algo.h>
+#include <cstdint>
 #include <cstring>
+#include <execution>
 #include <new>
+#include <numeric>
+#include <ranges>
 
 namespace params = deluge::modulation::params;
 
@@ -110,10 +117,6 @@ extern "C" uint32_t getAudioSampleTimerMS() {
 int16_t zeroMPEValues[kNumExpressionDimensions] = {0, 0, 0};
 
 namespace AudioEngine {
-// statically allocate some of these to reduce allocations
-constexpr int32_t kNumVoicesStatic = 48;
-constexpr int32_t kNumVoiceSamplesStatic = 48;
-constexpr int32_t kNumTimeStretchersStatic = 48;
 
 // used for culling. This can be high now since it's decoupled from the time between renders, and
 // will spill into a second render and output if needed so as long as we always render 128 samples in under 128/44100
@@ -153,10 +156,10 @@ int32_t timeLastPopup{0};
 SoundDrum* sampleForPreview;
 ParamManagerForTimeline* paramManagerForSamplePreview;
 
-char paramManagerForSamplePreviewMemory[sizeof(ParamManagerForTimeline)];
-char sampleForPreviewMemory[sizeof(SoundDrum)];
+PLACE_SDRAM_BSS char paramManagerForSamplePreviewMemory[sizeof(ParamManagerForTimeline)];
+PLACE_SDRAM_BSS char sampleForPreviewMemory[sizeof(SoundDrum)];
 
-SampleRecorder* firstRecorder = NULL;
+SampleRecorder* firstRecorder = nullptr;
 
 // Let's keep these grouped - the stuff we're gonna access regularly during audio rendering
 int32_t cpuDireness = 0;
@@ -170,7 +173,7 @@ bool audioRoutineLocked = false;
 uint32_t audioSampleTimer = 0;
 uint32_t i2sTXBufferPos;
 uint32_t i2sRXBufferPos;
-
+int voicesStartedThisRender = 0;
 bool headphonesPluggedIn;
 bool micPluggedIn;
 bool lineInPluggedIn;
@@ -178,18 +181,16 @@ InputMonitoringMode inputMonitoringMode = InputMonitoringMode::SMART;
 bool routineBeenCalled;
 uint8_t numHopsEndedThisRoutineCall;
 
-VoiceVector activeVoices{};
-
 LiveInputBuffer* liveInputBuffers[3];
 
 // For debugging
 uint16_t lastRoutineTime;
 
-std::array<StereoSample, SSI_TX_BUFFER_NUM_SAMPLES> renderingBuffer __attribute__((aligned(CACHE_LINE_SIZE)));
-std::array<int32_t, 2 * SSI_TX_BUFFER_NUM_SAMPLES> reverbBuffer __attribute__((aligned(CACHE_LINE_SIZE)));
+alignas(CACHE_LINE_SIZE) std::array<StereoSample, SSI_TX_BUFFER_NUM_SAMPLES> renderingMemory;
+alignas(CACHE_LINE_SIZE) std::array<int32_t, 2 * SSI_TX_BUFFER_NUM_SAMPLES> reverbMemory;
 
-StereoSample* renderingBufferOutputPos = renderingBuffer.begin();
-StereoSample* renderingBufferOutputEnd = renderingBuffer.begin();
+StereoSample* renderingBufferOutputPos = renderingMemory.begin();
+StereoSample* renderingBufferOutputEnd = renderingMemory.begin();
 
 int32_t masterVolumeAdjustmentL;
 int32_t masterVolumeAdjustmentR;
@@ -199,13 +200,8 @@ MonitoringAction monitoringAction;
 
 uint32_t saddr;
 
-std::array<VoiceSample, kNumVoiceSamplesStatic> voiceSamples{};
-VoiceSample* firstUnassignedVoiceSample = voiceSamples.begin();
-
-std::array<TimeStretcher, kNumTimeStretchersStatic> timeStretchers{};
-TimeStretcher* firstUnassignedTimeStretcher = timeStretchers.begin();
-std::array<Voice, kNumVoicesStatic> staticVoices{};
-Voice* firstUnassignedVoice = staticVoices.begin();
+deluge::fast_vector<Sound*> sounds;
+TaskID routine_task_id = -1;
 
 // You must set up dynamic memory allocation before calling this, because of its call to setupWithPatching()
 void init() {
@@ -218,49 +214,39 @@ void init() {
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
 	ModelStackWithParamCollection* modelStackWithParamCollection =
-	    modelStack->addTimelineCounter(NULL)
+	    modelStack->addTimelineCounter(nullptr)
 	        ->addOtherTwoThingsButNoNoteRow(sampleForPreview, paramManagerForSamplePreview)
 	        ->addParamCollectionSummary(paramManagerForSamplePreview->getPatchCableSetSummary());
 
 	((PatchCableSet*)modelStackWithParamCollection->paramCollection)->setupPatching(modelStackWithParamCollection);
-	sampleForPreview->patcher.performInitialPatching(sampleForPreview, paramManagerForSamplePreview);
+	sampleForPreview->patcher.performInitialPatching(*sampleForPreview, *paramManagerForSamplePreview);
 
 	sampleForPreview->sideChainSendLevel = 2147483647;
-
-	for (int32_t i = 0; i < kNumVoiceSamplesStatic; i++) {
-		voiceSamples[i].nextUnassigned = (i == kNumVoiceSamplesStatic - 1) ? NULL : &voiceSamples[i + 1];
-	}
-
-	for (int32_t i = 0; i < kNumTimeStretchersStatic; i++) {
-		timeStretchers[i].nextUnassigned = (i == kNumTimeStretchersStatic - 1) ? NULL : &timeStretchers[i + 1];
-	}
-	for (int32_t i = 0; i < kNumVoicesStatic; i++) {
-		staticVoices[i].nextUnassigned = (i == kNumVoicesStatic - 1) ? NULL : &staticVoices[i + 1];
-	}
 
 	i2sTXBufferPos = (uint32_t)getTxBufferStart();
 
 	i2sRXBufferPos = (uint32_t)getRxBufferStart()
 	                 + ((SSI_RX_BUFFER_NUM_SAMPLES - SSI_TX_BUFFER_NUM_SAMPLES - 16)
 	                    << (2 + NUM_MONO_INPUT_CHANNELS_MAGNITUDE)); // Subtracting 5 or more seems fine
+
+	VoicePool::get().repopulate();
+	VoiceSamplePool::get().repopulate();
+	TimeStretcherPool::get().repopulate();
 }
 
-void unassignAllVoices(bool deletingSong) {
-
-	for (int32_t v = 0; v < activeVoices.getNumElements(); v++) {
-		Voice* thisVoice = activeVoices.getVoice(v);
-		unassignVoice(thisVoice, thisVoice->assignedToSound, nullptr, false);
+void killAllVoices(bool deletingSong) {
+	for (Sound* sound : sounds) {
+		sound->killAllVoices();
 	}
-	activeVoices.empty();
 
 	// Because we unfortunately don't have a master list of VoiceSamples or actively sounding AudioClips,
 	// we have to unassign all of those by going through all AudioOutputs.
 	// But if there's no currentSong, that's fine - it's already been deleted, and this has already been called for it
 	// before then.
-	if (currentSong) {
-		for (Output* output = currentSong->firstOutput; output; output = output->next) {
+	if (currentSong != nullptr) {
+		for (Output* output = currentSong->firstOutput; output != nullptr; output = output->next) {
 			if (output->type == OutputType::AUDIO) {
-				((AudioOutput*)output)->cutAllSound();
+				static_cast<AudioOutput*>(output)->cutAllSound();
 			}
 		}
 	}
@@ -286,105 +272,122 @@ char audioLogStrings[AUDIO_LOG_SIZE][64];
 int32_t numAudioLogItems = 0;
 #endif
 
-// To be called when CPU is overloaded and we need to free it up. This stops the voice which has been
-// releasing longest, or if none, the voice playing longest.
-Voice* cullVoice(bool saveVoice, CullType type, size_t numSamples, Sound* stopFrom) {
+/// Force a voice to stop within this render window. Will click slightly, especially if multiple are stopped in the
+/// same render
+void killOneVoice(size_t num_samples) {
 	// Only include audio if doing a hard cull and not saving the voice
-	bool includeAudio = !saveVoice && type == HARD;
-	// Skip releasing voices if doing a soft cull and definitely culling
-	bool skipReleasing = (type == SOFT_ALWAYS);
-	uint32_t bestRating = 0;
-	Voice* bestVoice = NULL;
-	for (int32_t v = 0; v < activeVoices.getNumElements(); v++) {
-		Voice* thisVoice = activeVoices.getVoice(v);
-
-		uint32_t ratingThisVoice = thisVoice->getPriorityRating();
-
-		if (ratingThisVoice > bestRating) {
-			// if we're not skipping releasing voices, or if we are and this one isn't in fast release
-			if (!skipReleasing
-			    || (thisVoice->envelopes[0].state <= EnvelopeStage::FAST_RELEASE
-			        && thisVoice->envelopes[0].fastReleaseIncrement < SOFT_CULL_INCREMENT)) {
-				if (stopFrom == nullptr || thisVoice->assignedToSound == stopFrom) {
-					bestRating = ratingThisVoice;
-					bestVoice = thisVoice;
-				}
-			}
-		}
+	auto lowest_priority_voices = sounds //<
+	                              | std::views::filter(&Sound::hasActiveVoices)
+	                              | std::views::transform(&Sound::getLowestPriorityVoice);
+	auto it = std::ranges::max_element(lowest_priority_voices);
+	if (it == lowest_priority_voices.end()) {
+		return;
 	}
 
-	if (bestVoice) {
-		activeVoices.checkVoiceExists(
-		    bestVoice, bestVoice->assignedToSound,
-		    "E196"); // ronronsen got!!
-		             // https://forums.synthstrom.com/discussion/4097/beta-4-0-0-beta-1-e196-by-loading-wavetable-osc#latest
+	const Sound::ActiveVoice& voice = *it;
 
-		switch (type) {
-		case SOFT_ALWAYS:
-		case SOFT: {
-			if (bestVoice->envelopes[0].state < EnvelopeStage::FAST_RELEASE
-			    || bestVoice->envelopes[0].fastReleaseIncrement < SOFT_CULL_INCREMENT) {
-				bool stillGoing = bestVoice->doFastRelease(SOFT_CULL_INCREMENT);
-
-				if (!stillGoing) {
-					unassignVoice(bestVoice, bestVoice->assignedToSound);
-				}
-
-#if ALPHA_OR_BETA_VERSION
-				D_PRINTLN("soft-culled 1 voice.  numSamples:  %d. Voices left: %d. Audio clips left: %d", numSamples,
-				          getNumVoices(), getNumAudio());
-#if DO_AUDIO_LOG
-				dumpAudioLog();
-#endif
-#endif
-			}
-			break;
-		}
-
-		case FORCE: {
-			bool stillGoing = bestVoice->doImmediateRelease();
-
-			if (!stillGoing) {
-				unassignVoice(bestVoice, bestVoice->assignedToSound);
-			}
-#if ALPHA_OR_BETA_VERSION
-			D_PRINTLN("force-culled 1 voice.  numSamples:  %d. Voices left: %d. Audio clips left: %d", numSamples,
-			          getNumVoices(), getNumAudio());
-#endif
-			break;
-		}
-		case HARD:
-			unassignVoice(bestVoice, bestVoice->assignedToSound, NULL, true, !saveVoice);
-			D_PRINTLN("hard-culled 1 voice.  numSamples:  %d. Voices left: %d. Audio clips left: %d", numSamples,
-			          getNumVoices(), getNumAudio());
-		}
+	bool still_rendering = voice->doImmediateRelease();
+	if (!still_rendering) {
+		voice->sound.freeActiveVoice(voice);
 	}
 
-	// Or if no Voices to cull, and we're not culling to make a new voice, try culling an AudioClip...
-	else if (includeAudio) {
-		if (currentSong) {
-			currentSong->cullAudioClipVoice();
-		}
-	}
-
-	return bestVoice;
+	D_PRINTLN("force-culled 1 voice.  numSamples:  %d. Voices left: %d. Audio clips left: %d", num_samples,
+	          getNumVoices(), getNumAudio());
 }
+
+/// Force a voice to release very quickly - will be almost instant but not click
+void terminateOneVoice(size_t numSamples) {
+	auto all_voices = sounds | std::views::transform(&Sound::voices) | std::views::join;
+
+	if (all_voices.empty()) {
+		return;
+	}
+
+	const Sound::ActiveVoice* best = &all_voices.front();
+	for (const auto& voice : all_voices | std::views::drop(1)) {
+		// if we're not skipping releasing voices, or if we are and this one isn't in fast release
+		if (voice->envelopes[0].state >= EnvelopeStage::FAST_RELEASE
+		    && voice->envelopes[0].fastReleaseIncrement >= SOFT_CULL_INCREMENT) {
+			continue;
+		}
+		best = (*best)->getPriorityRating() < voice->getPriorityRating() ? &voice : best;
+	}
+
+	const Sound::ActiveVoice& voice = *best;
+	bool still_rendering = voice->doFastRelease(SOFT_CULL_INCREMENT);
+	if (!still_rendering) {
+		voice->sound.freeActiveVoice(voice);
+	}
+
+	D_PRINTLN("force-culled 1 voice.  numSamples:  %d. Voices left: %d. Audio clips left: %d", numSamples,
+	          getNumVoices(), getNumAudio());
+}
+
+/// Force a voice to release, or speed up its release if the oldest voice is already releasing
+void forceReleaseOneVoice(size_t num_samples) {
+	auto all_voices = sounds | std::views::transform(&Sound::voices) | std::views::join;
+	if (all_voices.empty()) {
+		return;
+	}
+
+	const Sound::ActiveVoice* best = &all_voices.front();
+	for (const auto& voice : all_voices | std::views::drop(1)) {
+		// if the voice is already releasing faste than this we'd rather release another voice
+		if (voice->envelopes[0].state >= EnvelopeStage::FAST_RELEASE
+		    && voice->envelopes[0].fastReleaseIncrement >= 4096) {
+			continue;
+		}
+		best = (*best)->getPriorityRating() < voice->getPriorityRating() ? &voice : best;
+	}
+
+	const Sound::ActiveVoice& voice = *best;
+
+	auto stage = voice->envelopes[0].state;
+	if (stage < EnvelopeStage::FAST_RELEASE) {
+		D_PRINTLN("soft-culled 1 voice.  numSamples:  %d. Voices left: %d. Audio clips left: %d", num_samples,
+		          getNumVoices(), getNumAudio());
+	}
+
+	bool still_rendering = voice->speedUpRelease();
+	if (!still_rendering) {
+		voice->sound.freeActiveVoice(voice);
+	}
+}
+
 int32_t getNumAudio() {
-	return currentSong ? currentSong->countAudioClips() : 0;
+	return currentSong != nullptr ? currentSong->countAudioClips() : 0;
 }
+
 int32_t getNumVoices() {
-	return activeVoices.getNumElements();
+	return std::transform_reduce(sounds.cbegin(), sounds.cend(), 0, std::plus{},
+	                             [](auto sound) { return sound->voices().size(); });
 }
 
 void routineWithClusterLoading(bool mayProcessUserActionsBetween) {
 	logAction("AudioDriver::routineWithClusterLoading");
 
 	routineBeenCalled = false;
+
 	audioFileManager.loadAnyEnqueuedClusters(128, mayProcessUserActionsBetween);
+
 	if (!routineBeenCalled) {
-		bypassCulling = true; // yolo?
-		logAction("from routineWithClusterLoading()");
-		routine(); // -----------------------------------
+		// bypassCulling = true; // yolo? Sean: not sure if this is necessary
+
+		logAction("call runRoutine() from routineWithClusterLoading()");
+		runRoutine();
+	}
+}
+
+void runRoutine() {
+	// check if we've setup the audio routine task
+	if (routine_task_id != -1) [[likely]] {
+		// run AudioEngine::routine() task so that scheduler is aware
+		runTask(AudioEngine::routine_task_id);
+	}
+	// otherwise call audio routine directly (necessary otherwise Deluge freezes on boot)
+	else {
+		ignoreForStats();
+		routine();
 	}
 }
 
@@ -392,11 +395,6 @@ void routineWithClusterLoading(bool mayProcessUserActionsBetween) {
 #define TICK_TYPE_TIMER 2
 
 extern uint16_t g_usb_usbmode;
-
-#if JFTRACE
-Debug::AverageDT aeCtr("audio", Debug::mS);
-Debug::AverageDT rvb("reverb", Debug::uS);
-#endif
 
 uint8_t numRoutines = 0;
 
@@ -416,11 +414,16 @@ inline void cullVoices(size_t numSamples, int32_t numAudio, int32_t numVoice) {
 			// leave at least 7 - below this point culling won't save us
 			// if they can't load their sample in time they'll stop the same way anyway
 			numToCull = std::min(numToCull, numAudio + numVoice - MIN_VOICES);
-			for (int32_t i = 0; i < numToCull; i++) {
-				// hard cull (no release)
-				cullVoice(false, FORCE, numSamples, nullptr);
+			for (int32_t i = numToCull / 2; i < numToCull; i++) {
+				// cull with fast release
+				terminateOneVoice(numSamples);
 			}
-			cullVoice(false, SOFT_ALWAYS, numSamples, nullptr);
+			for (int32_t i = 1; i < numToCull / 2; i++) {
+				// cull with immediate release
+				killOneVoice(numSamples);
+			}
+			forceReleaseOneVoice(numSamples);
+
 #if ALPHA_OR_BETA_VERSION
 
 			definitelyLog = true;
@@ -436,7 +439,7 @@ inline void cullVoices(size_t numSamples, int32_t numAudio, int32_t numVoice) {
 
 			// If not in first routine call this is inaccurate, so just release another voice since things are
 			// probably bad
-			cullVoice(false, numRoutines == 0 ? SOFT : SOFT_ALWAYS, numSamples, nullptr);
+			forceReleaseOneVoice(numSamples);
 			logAction("soft cull");
 			if (numRoutines > 0) {
 				culled = true;
@@ -449,12 +452,12 @@ inline void cullVoices(size_t numSamples, int32_t numAudio, int32_t numVoice) {
 		// Cull anyway if things are bad
 		if (numSamplesOverLimit >= 40) {
 			D_PRINTLN("under min voices but culling anyway");
-			cullVoice(false, SOFT, numSamples, nullptr);
+			terminateOneVoice(numSamples);
 			culled = true;
 		}
 	}
 	// blink LED to alert the user
-	if (culled && FlashStorage::highCPUUsageIndicator && false) {
+	if (culled && FlashStorage::highCPUUsageIndicator) {
 		if (indicator_leds::getLedBlinkerIndex(IndicatorLED::PLAY) == 255) {
 			indicator_leds::indicateAlertOnLed(IndicatorLED::PLAY);
 		}
@@ -465,7 +468,7 @@ inline void cullVoices(size_t numSamples, int32_t numAudio, int32_t numVoice) {
 /// set the direness level and cull any voices
 inline void setDireness(size_t numSamples) { // Consider direness and culling - before increasing the number of samples
 	// number of samples it took to do the last render
-	auto dspTime = (int32_t)(getLastRunTimeforCurrentTask() * 44100.);
+	auto dspTime = (int32_t)(getAverageRunTimeForTask(routine_task_id) * 44100.);
 	size_t nonDSP = numSamples - dspTime;
 	// we don't care about the number that were rendered in the last go, only the ones taken by the first routine call
 	numSamples = std::max<int32_t>(dspTime - (int32_t)(numRoutines * numSamples), 0);
@@ -473,10 +476,7 @@ inline void setDireness(size_t numSamples) { // Consider direness and culling - 
 	// don't smooth this - used for other decisions as well
 	if (numSamples >= direnessThreshold) {
 
-		int32_t newDireness = numSamples - (direnessThreshold - 1);
-		if (newDireness > 14) {
-			newDireness = 14;
-		}
+		int32_t newDireness = std::min<int32_t>(numSamples - (direnessThreshold - 1), 14);
 
 		if (newDireness >= cpuDireness) {
 			cpuDireness = newDireness;
@@ -489,8 +489,8 @@ inline void setDireness(size_t numSamples) { // Consider direness and culling - 
 		}
 		else {
 
-			size_t numSamplesOverLimit = numSamples - numSamplesLimit;
-			if (numSamplesOverLimit >= 0) {
+			int32_t num_samples_over_limit = (int32_t)numSamples - numSamplesLimit;
+			if (num_samples_over_limit >= 0) {
 #if DO_AUDIO_LOG
 				definitelyLog = true;
 #endif
@@ -525,12 +525,18 @@ void tickSongFinalizeWindows(size_t& numSamples, int32_t& timeWithinWindowAtWhic
 void flushMIDIGateBuffers();
 void renderAudio(size_t numSamples);
 void renderAudioForStemExport(size_t numSamples);
+void dumpAudioLog();
+bool calledFromScheduler = false;
+
 /// inner loop of audio rendering, deliberately not in header
 [[gnu::hot]] void routine_() {
-#if JFTRACE
-	aeCtr.note();
-#endif
-
+	static double last_call_time = getSystemTime();
+	double current_time = getSystemTime();
+	if (current_time - last_call_time > 0.003) {
+		// If the audio routine is called at less than a 3ms interval, something is wrong
+		D_PRINTLN("Audio routine latency high: %.3fms", (current_time - last_call_time) * 1000.);
+	}
+	last_call_time = current_time;
 #ifndef USE_TASK_MANAGER
 	playbackHandler.routine();
 #endif
@@ -544,7 +550,7 @@ void renderAudioForStemExport(size_t numSamples);
 	                    & (SSI_TX_BUFFER_NUM_SAMPLES - 1);
 
 	if (numSamples <= (10 * numRoutines)) {
-		if (!numRoutines) {
+		if (!numRoutines && calledFromScheduler) {
 			ignoreForStats();
 		}
 		return;
@@ -596,10 +602,13 @@ void renderAudioForStemExport(size_t numSamples);
 	bypassCulling = false;
 }
 void renderAudio(size_t numSamples) {
-	memset(&renderingBuffer, 0, numSamples * sizeof(StereoSample));
-	memset(&reverbBuffer, 0, numSamples * sizeof(StereoSample));
+	std::span renderingBuffer{renderingMemory.data(), numSamples};
+	std::span reverbBuffer{reverbMemory.data(), numSamples};
 
-	if (sideChainHitPending) {
+	memset(&renderingMemory, 0, renderingBuffer.size_bytes());
+	memset(&reverbMemory, 0, reverbBuffer.size_bytes());
+
+	if (sideChainHitPending != 0) {
 		timeLastSideChainHit = audioSampleTimer;
 		sizeLastSideChainHit = sideChainHitPending;
 	}
@@ -607,9 +616,8 @@ void renderAudio(size_t numSamples) {
 	numHopsEndedThisRoutineCall = 0;
 
 	// Render audio for song
-	if (currentSong) {
-
-		currentSong->renderAudio(renderingBuffer.data(), numSamples, reverbBuffer.data(), sideChainHitPending);
+	if (currentSong != nullptr) {
+		currentSong->renderAudio(renderingBuffer, reverbBuffer.data(), sideChainHitPending);
 	}
 
 	renderReverb(numSamples);
@@ -618,19 +626,22 @@ void renderAudio(size_t numSamples) {
 
 	renderSongFX(numSamples);
 
-	metronome.render(renderingBuffer.data(), numSamples);
+	metronome.render(renderingBuffer);
 
-	approxRMSLevel = envelopeFollower.calcApproxRMS(renderingBuffer.data(), numSamples);
+	approxRMSLevel = envelopeFollower.calcApproxRMS(renderingBuffer);
 
 	setMonitoringMode();
 
-	renderingBufferOutputPos = renderingBuffer.begin();
-	renderingBufferOutputEnd = renderingBuffer.begin() + numSamples;
+	renderingBufferOutputPos = renderingMemory.begin();
+	renderingBufferOutputEnd = renderingMemory.begin() + numSamples;
 }
 
 void renderAudioForStemExport(size_t numSamples) {
-	memset(&renderingBuffer, 0, numSamples * sizeof(StereoSample));
-	memset(&reverbBuffer, 0, numSamples * sizeof(StereoSample));
+	std::span renderingBuffer{renderingMemory.data(), numSamples};
+	std::span reverbBuffer{reverbMemory.data(), numSamples};
+
+	memset(&renderingMemory, 0, renderingBuffer.size_bytes());
+	memset(&reverbMemory, 0, reverbBuffer.size_bytes());
 
 	if (sideChainHitPending) {
 		timeLastSideChainHit = audioSampleTimer;
@@ -640,9 +651,8 @@ void renderAudioForStemExport(size_t numSamples) {
 	numHopsEndedThisRoutineCall = 0;
 
 	// Render audio for song
-	if (currentSong) {
-
-		currentSong->renderAudio(renderingBuffer.data(), numSamples, reverbBuffer.data(), sideChainHitPending);
+	if (currentSong != nullptr) {
+		currentSong->renderAudio(renderingBuffer, reverbBuffer.data(), sideChainHitPending);
 	}
 
 	if (stemExport.includeSongFX) {
@@ -656,17 +666,17 @@ void renderAudioForStemExport(size_t numSamples) {
 	if (recorder && recorder->mode == AudioInputChannel::OFFLINE_OUTPUT) {
 		// continue feeding audio if we're not finished recording
 		if (recorder->status < RecorderStatus::FINISHED_CAPTURING_BUT_STILL_WRITING) {
-			recorder->feedAudio((int32_t*)renderingBuffer.data(), numSamples, true);
+			recorder->feedAudio(renderingBuffer, true);
 		}
 	}
 
-	approxRMSLevel = envelopeFollower.calcApproxRMS(renderingBuffer.data(), numSamples);
+	approxRMSLevel = envelopeFollower.calcApproxRMS(renderingBuffer);
 
 	doMonitoring = false;
 	monitoringAction = MonitoringAction::NONE;
 
-	renderingBufferOutputPos = renderingBuffer.begin();
-	renderingBufferOutputEnd = renderingBuffer.begin() + numSamples;
+	renderingBufferOutputPos = renderingMemory.begin();
+	renderingBufferOutputEnd = renderingMemory.begin() + numSamples;
 }
 
 void flushMIDIGateBuffers() { // Flush everything out of the MIDI buffer now. At this stage, it would only really have
@@ -769,7 +779,14 @@ startAgain:
 		}
 	}
 }
+
+void feedReverbBackdoorForGrain(int index, q31_t value) {
+	reverbMemory[index] += value;
+}
 void renderReverb(size_t numSamples) {
+	std::span renderingBuffer{renderingMemory.data(), numSamples};
+	std::span reverbBuffer{reverbMemory.data(), numSamples};
+
 	if (currentSong && mustUpdateReverbParamsBeforeNextRender) {
 		updateReverbParams();
 		mustUpdateReverbParamsBeforeNextRender = false;
@@ -781,14 +798,8 @@ void renderReverb(size_t numSamples) {
 		if (sideChainHitPending != 0) {
 			reverbSidechain.registerHit(sideChainHitPending);
 		}
-#if JFTRACE
-		rvb.begin();
-#endif
 
 		sidechainOutput = reverbSidechain.render(numSamples, reverbSidechainShapeInEffect);
-#if JFTRACE
-		rvb.note();
-#endif
 	}
 
 	int32_t reverbAmplitudeL;
@@ -816,16 +827,16 @@ void renderReverb(size_t numSamples) {
 			reverbAmplitudeL = reverbAmplitudeR = reverbOutputVolume;
 		}
 
-		auto reverb_buffer_slice = std::span{reverbBuffer.data(), numSamples};
-		auto render_buffer_slice = std::span{renderingBuffer.data(), numSamples};
-
 		// Mix reverb into main render
 		reverb.setPanLevels(reverbAmplitudeL, reverbAmplitudeR);
-		reverb.process(reverb_buffer_slice, render_buffer_slice);
+		reverb.process(reverbBuffer, renderingBuffer);
 		logAction("Reverb complete");
 	}
 }
 void renderSamplePreview(size_t numSamples) { // Previewing sample
+	std::span renderingBuffer{renderingMemory.data(), numSamples};
+	std::span reverbBuffer{reverbMemory.data(), numSamples};
+
 	if (getCurrentUI() == &sampleBrowser || getCurrentUI() == &gui::context_menu::sample_browser::kit
 	    || getCurrentUI() == &gui::context_menu::sample_browser::synth || getCurrentUI() == &slicer) {
 
@@ -833,25 +844,27 @@ void renderSamplePreview(size_t numSamples) { // Previewing sample
 		ModelStackWithThreeMainThings* modelStack = setupModelStackWithThreeMainThingsButNoNoteRow(
 		    modelStackMemory, currentSong, sampleForPreview, NULL, paramManagerForSamplePreview);
 
-		sampleForPreview->render(modelStack, renderingBuffer.data(), numSamples, reverbBuffer.data(),
-		                         sideChainHitPending);
+		sampleForPreview->render(modelStack, renderingBuffer, reverbBuffer.data(), sideChainHitPending);
 	}
 }
 void renderSongFX(size_t numSamples) { // LPF and stutter for song (must happen after reverb mixed in, which is why it's
 	                                   // happening all the way out here
+	std::span renderingBuffer{renderingMemory.data(), numSamples};
+	std::span reverbBuffer{reverbMemory.data(), numSamples};
+
 	masterVolumeAdjustmentL = 167763968; // getParamNeutralValue(params::GLOBAL_VOLUME_POST_FX);
 	masterVolumeAdjustmentR = 167763968; // getParamNeutralValue(params::GLOBAL_VOLUME_POST_FX);
 	// 167763968 is 134217728 made a bit bigger so that default filter resonance doesn't reduce volume overall
 
 	if (currentSong) {
 		currentSong->globalEffectable.setupFilterSetConfig(&masterVolumeAdjustmentL, &currentSong->paramManager);
-		currentSong->globalEffectable.processFilters(renderingBuffer.data(), numSamples);
-		currentSong->globalEffectable.processSRRAndBitcrushing(renderingBuffer.data(), numSamples,
-		                                                       &masterVolumeAdjustmentL, &currentSong->paramManager);
+		currentSong->globalEffectable.processFilters(renderingBuffer);
+		currentSong->globalEffectable.processSRRAndBitcrushing(renderingBuffer, &masterVolumeAdjustmentL,
+		                                                       &currentSong->paramManager);
 
 		masterVolumeAdjustmentR = masterVolumeAdjustmentL; // This might have changed in the above function calls
 
-		currentSong->globalEffectable.processStutter(renderingBuffer.data(), numSamples, &currentSong->paramManager);
+		currentSong->globalEffectable.processStutter(renderingBuffer, &currentSong->paramManager);
 
 		// And we do panning for song here too - must be post reverb, and we had to do a volume adjustment below
 		// anyway
@@ -877,9 +890,8 @@ void renderSongFX(size_t numSamples) { // LPF and stutter for song (must happen 
 		    >> 1;
 		// there used to be a static subtraction of 2 nepers (natural log based dB), this is the multiplicative
 		// equivalent
-		currentSong->globalEffectable.compressor.render(renderingBuffer.data(), numSamples,
-		                                                masterVolumeAdjustmentL >> 1, masterVolumeAdjustmentR >> 1,
-		                                                songVolume >> 3);
+		currentSong->globalEffectable.compressor.render(renderingBuffer, masterVolumeAdjustmentL >> 1,
+		                                                masterVolumeAdjustmentR >> 1, songVolume >> 3);
 		masterVolumeAdjustmentL = ONE_Q31;
 		masterVolumeAdjustmentR = ONE_Q31;
 		logAction("mastercomp end");
@@ -972,13 +984,23 @@ void scheduleMidiGateOutISR(uint32_t saddrPosAtStart, int32_t unadjustedNumSampl
 	}
 }
 
+void routine_task() {
+	if (audioRoutineLocked) {
+		logAction("AudioDriver::routine locked");
+		ignoreForStats();
+		return; // Prevents this from being called again from inside any e.g. memory allocation routines that get
+		        // called from within this!
+	}
+	calledFromScheduler = true;
+	routine();
+	calledFromScheduler = false;
+}
 void routine() {
 
 	logAction("AudioDriver::routine");
 
 	if (audioRoutineLocked) {
 		logAction("AudioDriver::routine locked");
-		ignoreForStats();
 		return; // Prevents this from being called again from inside any e.g. memory allocation routines that get
 		        // called from within this!
 	}
@@ -986,6 +1008,9 @@ void routine() {
 	audioRoutineLocked = true;
 
 	numRoutines = 0;
+	voicesStartedThisRender = std::max<int>(
+	    cpuDireness - 12,
+	    0); // if we're at high direness then we pretend a couple have already been started to limit note ons
 	if (!stemExport.processStarted || (stemExport.processStarted && !stemExport.renderOffline)) {
 		while (doSomeOutputting() && numRoutines < 2) {
 
@@ -1035,7 +1060,7 @@ bool doSomeOutputting() {
 	// Copy to actual output buffer, and apply heaps of gain too, with clipping
 	int32_t numSamplesOutputted = 0;
 
-	StereoSample* __restrict__ outputBufferForResampling = (StereoSample*)spareRenderingBuffer;
+	std::span<StereoSample> outputBufferForResampling{reinterpret_cast<StereoSample*>(spareRenderingBuffer), 128 * 2};
 	StereoSample* __restrict__ renderingBufferOutputPosNow = renderingBufferOutputPos;
 	int32_t* __restrict__ i2sTXBufferPosNow = (int32_t*)i2sTXBufferPos;
 	int32_t* __restrict__ inputReadPos = (int32_t*)i2sRXBufferPos;
@@ -1152,7 +1177,7 @@ bool doSomeOutputting() {
 		}
 
 		// Go through each SampleRecorder, feeding them audio
-		for (SampleRecorder* recorder = firstRecorder; recorder; recorder = recorder->next) {
+		for (SampleRecorder* recorder = firstRecorder; recorder != nullptr; recorder = recorder->next) {
 
 			if (recorder->status >= RecorderStatus::FINISHED_CAPTURING_BUT_STILL_WRITING) {
 				continue;
@@ -1160,7 +1185,7 @@ bool doSomeOutputting() {
 
 			// Recording final output
 			if (recorder->mode == AudioInputChannel::OUTPUT) {
-				recorder->feedAudio((int32_t*)outputBufferForResampling, numSamplesOutputted);
+				recorder->feedAudio(outputBufferForResampling.first(numSamplesOutputted));
 			}
 
 			// Recording from an input source
@@ -1172,19 +1197,21 @@ bool doSomeOutputting() {
 				uint32_t stopPos =
 				    (i2sRXBufferPos < (uint32_t)recorder->sourcePos) ? (uint32_t)getRxBufferEnd() : i2sRXBufferPos;
 
-				int32_t* streamToRecord = recorder->sourcePos;
-				int32_t numSamplesFeedingNow =
+				size_t numSamplesFeedingNow =
 				    (stopPos - (uint32_t)recorder->sourcePos) >> (2 + NUM_MONO_INPUT_CHANNELS_MAGNITUDE);
 
 				// We also enforce a firm limit on how much to feed, to keep things sane. Any remaining will get
 				// done next time.
-				numSamplesFeedingNow = std::min(numSamplesFeedingNow, 256_i32);
+				numSamplesFeedingNow = std::min(numSamplesFeedingNow, 256u);
 
-				if (recorder->mode == AudioInputChannel::RIGHT) {
-					streamToRecord++;
-				}
+				// this is extremely janky, but essentially because feedAudio only works on an interleaved stream of
+				// stereo samples, we can offset it one sample to get it to operate on the right channel
+				std::span streamToRecord =
+				    (recorder->mode == AudioInputChannel::RIGHT)
+				        ? std::span{reinterpret_cast<StereoSample*>(recorder->sourcePos + 1), numSamplesFeedingNow}
+				        : std::span{reinterpret_cast<StereoSample*>(recorder->sourcePos), numSamplesFeedingNow};
 
-				recorder->feedAudio(streamToRecord, numSamplesFeedingNow);
+				recorder->feedAudio(streamToRecord);
 
 				recorder->sourcePos += numSamplesFeedingNow << NUM_MONO_INPUT_CHANNELS_MAGNITUDE;
 				if (recorder->sourcePos >= getRxBufferEnd()) {
@@ -1220,7 +1247,7 @@ void dumpAudioLog() {
 	uint16_t currentTime = *TCNT[TIMER_SYSTEM_FAST];
 	uint16_t timePassedA = (uint16_t)currentTime - lastRoutineTime;
 	uint32_t timePassedUSA = fastTimerCountToUS(timePassedA);
-	if (definitelyLog || timePassedUSA > (storageManager.devVarA * 10)) {
+	if (definitelyLog || timePassedUSA > (1000)) {
 
 		D_PRINTLN("");
 		for (int32_t i = 0; i < numAudioLogItems; i++) {
@@ -1243,13 +1270,13 @@ void updateReverbParams() {
 	if (reverbSidechainVolume < 0) {
 
 		// Just leave everything as is if parts deleted cos loading new song
-		if (getCurrentUI() == &loadSongUI && loadSongUI.deletedPartsOfOldSong) {
+		if (loadSongUI.isLoadingSong() && loadSongUI.deletedPartsOfOldSong) {
 			return;
 		}
 
-		Sound* soundWithMostReverb = NULL;
-		ParamManager* paramManagerWithMostReverb = NULL;
-		GlobalEffectableForClip* globalEffectableWithMostReverb = NULL;
+		Sound* soundWithMostReverb = nullptr;
+		ParamManager* paramManagerWithMostReverb = nullptr;
+		GlobalEffectableForClip* globalEffectableWithMostReverb = nullptr;
 
 		// Set the initial "highest amount found" to that of the song itself, which can't be affected by sidechain.
 		// If nothing found with more reverb, then we don't want the reverb affected by sidechain
@@ -1336,16 +1363,17 @@ void previewSample(String* path, FilePointer* filePointer, bool shouldActuallySo
 }
 
 void stopAnyPreviewing() {
-	sampleForPreview->unassignAllVoices();
+	sampleForPreview->killAllVoices();
 	if (sampleForPreview->sources[0].ranges.getNumElements()) {
 		MultisampleRange* range = (MultisampleRange*)sampleForPreview->sources[0].ranges.getElement(0);
-		range->sampleHolder.setAudioFile(NULL);
+		range->sampleHolder.setAudioFile(nullptr);
 	}
 }
 
 void getReverbParamsFromSong(Song* song) {
 	reverb.setModel(song->model);
 	reverb.setRoomSize(song->reverbRoomSize);
+	reverb.setLPF(song->reverbLPF);
 	reverb.setDamping(song->reverbDamp);
 	reverb.setWidth(song->reverbWidth);
 	reverbPan = song->reverbPan;
@@ -1356,135 +1384,37 @@ void getReverbParamsFromSong(Song* song) {
 	reverbSidechain.syncLevel = song->reverbSidechainSync;
 }
 
-Voice* solicitVoice(Sound* forSound) {
-	Voice* newVoice;
-
-	if (firstUnassignedVoice) {
-		newVoice = firstUnassignedVoice;
-		// reconstruct it
-		new (newVoice) Voice();
-		firstUnassignedVoice = firstUnassignedVoice->nextUnassigned;
+bool allowedToStartVoice() {
+	if (voicesStartedThisRender < 4) {
+		voicesStartedThisRender += 1;
+		return true;
 	}
-
-	else {
-
-		void* memory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(Voice));
-		if (!memory) {
-			if (activeVoices.getNumElements()) {
-				memory = cullVoice(true, HARD, numSamplesLastTime, forSound);
-			}
-			else {
-				return NULL;
-			}
-		}
-
-		newVoice = new (memory) Voice();
-	}
-
-	newVoice->assignedToSound = forSound;
-
-	uint32_t keyWords[2];
-	keyWords[0] = (uint32_t)forSound;
-	keyWords[1] = (uint32_t)newVoice;
-
-	int32_t i = activeVoices.insertAtKeyMultiWord(keyWords);
-	if (i == -1) {
-		// if (ALPHA_OR_BETA_VERSION) FREEZE_WITH_ERROR("E193"); // No, having run out of RAM here isn't a reason to
-		// not continue.
-		disposeOfVoice(newVoice);
-		return NULL;
-	}
-
-	if (forSound->numVoicesAssigned >= forSound->maxVoiceCount) {
-		cullVoice(false, SOFT_ALWAYS, numSamplesLastTime, forSound);
-	}
-	return newVoice;
-}
-
-// **** This is the main function that enacts the unassigning of the Voice
-// sound only required if removing from vector
-// modelStack can be NULL if you really insist
-void unassignVoice(Voice* voice, Sound* sound, ModelStackWithSoundFlags* modelStack, bool removeFromVector,
-                   bool shouldDispose) {
-
-	activeVoices.checkVoiceExists(voice, sound, "E195");
-
-	voice->setAsUnassigned(modelStack ? modelStack->addVoice(voice) : nullptr);
-	if (removeFromVector) {
-		uint32_t keyWords[2];
-		keyWords[0] = (uint32_t)sound;
-		keyWords[1] = (uint32_t)voice;
-		activeVoices.deleteAtKeyMultiWord(keyWords);
-	}
-
-	if (shouldDispose) {
-		if (voice >= staticVoices.begin() && voice < staticVoices.end()) {
-			voice->nextUnassigned = firstUnassignedVoice;
-			firstUnassignedVoice = voice;
-		}
-		else {
-			disposeOfVoice(voice);
-		}
-	}
-}
-
-void disposeOfVoice(Voice* voice) {
-	delugeDealloc(voice);
+	return false;
 }
 
 VoiceSample* solicitVoiceSample() {
-	if (firstUnassignedVoiceSample) [[likely]] {
-		VoiceSample* toReturn = firstUnassignedVoiceSample;
-		firstUnassignedVoiceSample = firstUnassignedVoiceSample->nextUnassigned;
-		return toReturn;
-	}
-	else {
-		void* memory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(VoiceSample));
-		if (!memory) {
-			return NULL;
-		}
-
-		return new (memory) VoiceSample();
+	try {
+		return VoiceSamplePool::get().acquire().release();
+	} catch (deluge::exception e) {
+		return nullptr;
 	}
 }
 
 void voiceSampleUnassigned(VoiceSample* voiceSample) {
-	if (voiceSample >= voiceSamples.begin() && voiceSample < voiceSamples.end()) {
-		voiceSample->nextUnassigned = firstUnassignedVoiceSample;
-		firstUnassignedVoiceSample = voiceSample;
-	}
-	else {
-		delugeDealloc(voiceSample);
-	}
+	VoiceSamplePool::recycle(voiceSample);
 }
 
 TimeStretcher* solicitTimeStretcher() {
-	if (firstUnassignedTimeStretcher) {
-
-		TimeStretcher* toReturn = firstUnassignedTimeStretcher;
-		firstUnassignedTimeStretcher = firstUnassignedTimeStretcher->nextUnassigned;
-		return toReturn;
-	}
-
-	else {
-		void* memory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(TimeStretcher));
-		if (!memory) {
-			return NULL;
-		}
-
-		return new (memory) TimeStretcher();
+	try {
+		return TimeStretcherPool::get().acquire().release();
+	} catch (deluge::exception e) {
+		return nullptr;
 	}
 }
 
 // There are no destructors. You gotta clean it up before you call this
 void timeStretcherUnassigned(TimeStretcher* timeStretcher) {
-	if (timeStretcher >= timeStretchers.begin() && timeStretcher < timeStretchers.end()) {
-		timeStretcher->nextUnassigned = firstUnassignedTimeStretcher;
-		firstUnassignedTimeStretcher = timeStretcher;
-	}
-	else {
-		delugeDealloc(timeStretcher);
-	}
+	TimeStretcherPool::recycle(timeStretcher);
 }
 
 // TODO: delete unused ones
@@ -1492,7 +1422,7 @@ LiveInputBuffer* getOrCreateLiveInputBuffer(OscType inputType, bool mayCreate) {
 	const auto idx = util::to_underlying(inputType) - util::to_underlying(OscType::INPUT_L);
 	if (!liveInputBuffers[idx]) {
 		if (!mayCreate) {
-			return NULL;
+			return nullptr;
 		}
 
 		int32_t size = sizeof(LiveInputBuffer);
@@ -1502,7 +1432,7 @@ LiveInputBuffer* getOrCreateLiveInputBuffer(OscType inputType, bool mayCreate) {
 
 		void* memory = GeneralMemoryAllocator::get().allocMaxSpeed(size);
 		if (!memory) {
-			return NULL;
+			return nullptr;
 		}
 
 		liveInputBuffers[idx] = new (memory) LiveInputBuffer();
@@ -1589,7 +1519,7 @@ void slowRoutine() {
 			if (liveInputBuffers[i]->upToTime != audioSampleTimer) {
 				liveInputBuffers[i]->~LiveInputBuffer();
 				delugeDealloc(liveInputBuffers[i]);
-				liveInputBuffers[i] = NULL;
+				liveInputBuffers[i] = nullptr;
 			}
 		}
 	}
@@ -1607,7 +1537,7 @@ SampleRecorder* getNewRecorder(int32_t numChannels, AudioRecordingFolder folderI
 
 	void* recorderMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(SampleRecorder));
 	if (!recorderMemory) {
-		return NULL;
+		return nullptr;
 	}
 
 	SampleRecorder* newRecorder = new (recorderMemory) SampleRecorder();
@@ -1618,7 +1548,7 @@ SampleRecorder* getNewRecorder(int32_t numChannels, AudioRecordingFolder folderI
 errorAfterAllocation:
 		newRecorder->~SampleRecorder();
 		delugeDealloc(recorderMemory);
-		return NULL;
+		return nullptr;
 	}
 
 	if (mode == AudioInputChannel::SPECIFIC_OUTPUT) {
@@ -1679,5 +1609,3 @@ bool isAnyInternalRecordingHappening() {
 }
 
 } // namespace AudioEngine
-
-//     for (Voice* thisVoice = voices; thisVoice != &voices[numVoices]; thisVoice++) {

@@ -31,36 +31,46 @@ public:
 		cachedBendRanges[BEND_RANGE_FINGER_LEVEL] = FlashStorage::defaultBendRange[BEND_RANGE_FINGER_LEVEL];
 	}
 
-	void renderOutput(ModelStack* modelStack, StereoSample* startPos, StereoSample* endPos, int32_t numSamples,
-	                  int32_t* reverbBuffer, int32_t reverbAmountAdjust, int32_t sideChainHitPending,
-	                  bool shouldLimitDelayFeedback, bool isClipActive);
+	void renderOutput(ModelStack* modelStack, std::span<StereoSample> buffer, int32_t* reverbBuffer,
+	                  int32_t reverbAmountAdjust, int32_t sideChainHitPending, bool shouldLimitDelayFeedback,
+	                  bool isClipActive) override;
 	void sendNote(ModelStackWithThreeMainThings* modelStack, bool isOn, int32_t noteCode, int16_t const* mpeValues,
 	              int32_t fromMIDIChannel = 16, uint8_t velocity = 64, uint32_t sampleSyncLength = 0,
-	              int32_t ticksLate = 0, uint32_t samplesLate = 0);
+	              int32_t ticksLate = 0, uint32_t samplesLate = 0) override;
 	int32_t doTickForwardForArp(ModelStack* modelStack, int32_t currentPos) final;
 	ParamManager* getParamManager(Song* song) final;
 
-	void polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t whichExpressionDimension,
-	                                              int32_t channelOrNote, MIDICharacteristic whichCharacteristic) final;
+	void polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t expressionDimension, int32_t channelOrNote,
+	                                              MIDICharacteristic whichCharacteristic) final;
 
-	void beenEdited(bool shouldMoveToEmptySlot) {} // Probably don't need this anymore...
+	void beenEdited(bool shouldMoveToEmptySlot) override {} // Probably don't need this anymore...
 
-	char const* getSlotXMLTag() { return "channel"; }
-	char const* getSubSlotXMLTag() { return NULL; }
+	char const* getSlotXMLTag() override { return "channel"; }
+	char const* getSubSlotXMLTag() override { return NULL; }
 
-	virtual void noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote) = 0;
-	virtual void noteOffPostArp(int32_t noteCodePostArp, int32_t oldMIDIChannel, int32_t velocity) = 0;
+	virtual void noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, int32_t noteIndex) = 0;
+	virtual void noteOffPostArp(int32_t noteCodePostArp, int32_t oldMIDIChannel, int32_t velocity,
+	                            int32_t noteIndex) = 0;
 
-	bool readTagFromFile(Deserializer& reader, char const* tagName);
+	bool readTagFromFile(Deserializer& reader, char const* tagName) override;
 
-	ModControllable* toModControllable() { return this; }
-
-	int32_t channel = 0;
+	ModControllable* toModControllable() override { return this; }
+	virtual void setChannel(int newChannel) { channel = newChannel; }
+	inline int32_t getChannel() const { return channel; }
 	// Cache these here just in case there's no ParamManager - because CVInstruments don't do backedUpParamManagers.
 	uint8_t cachedBendRanges[2];
 	bool needsEarlyPlayback() const override;
 
 protected:
 	virtual void polyphonicExpressionEventPostArpeggiator(int32_t newValue, int32_t noteCodeAfterArpeggiation,
-	                                                      int32_t whichExpressionDimension, ArpNote* arpNote) = 0;
+	                                                      int32_t expressionDimension, ArpNote* arpNote,
+	                                                      int32_t noteIndex) = 0;
+	// for tracking mono expression output
+	int32_t lastMonoExpression[3]{0};
+	int32_t lastCombinedPolyExpression[3]{0};
+	// could be int8 for aftertouch/Y but Midi 2 will allow those to be 14 bit too
+	int16_t lastOutputMonoExpression[3]{0};
+
+private:
+	int32_t channel = 0;
 };

@@ -22,7 +22,8 @@
 
 int32_t ssiTxBuffer[SSI_TX_BUFFER_NUM_SAMPLES * NUM_MONO_OUTPUT_CHANNELS] __attribute__((aligned(CACHE_LINE_SIZE)));
 
-int32_t ssiRxBuffer[SSI_RX_BUFFER_NUM_SAMPLES * NUM_MONO_INPUT_CHANNELS] __attribute__((aligned(CACHE_LINE_SIZE)));
+PLACE_SDRAM_DATA int32_t ssiRxBuffer[SSI_RX_BUFFER_NUM_SAMPLES * NUM_MONO_INPUT_CHANNELS]
+    __attribute__((aligned(CACHE_LINE_SIZE)));
 
 const uint32_t ssiDmaTxLinkDescriptor[] __attribute__((aligned(CACHE_LINE_SIZE))) = {
     0b1101,                                                                          // Header
@@ -62,7 +63,13 @@ int32_t* getTxBufferEnd() {
 	return (int32_t*)((uint32_t)&ssiTxBuffer[SSI_TX_BUFFER_NUM_SAMPLES * NUM_MONO_OUTPUT_CHANNELS]
 	                  + UNCACHED_MIRROR_OFFSET);
 }
-
+inline void clearTxBuffer() {
+	int output = 0;
+	for (int32_t* address = getTxBufferStart(); address < getTxBufferEnd(); address++) {
+		*address = output;
+		output = !output;
+	}
+}
 int32_t* getRxBufferStart() {
 	return (int32_t*)((uint32_t)&ssiRxBuffer[0] + UNCACHED_MIRROR_OFFSET);
 }

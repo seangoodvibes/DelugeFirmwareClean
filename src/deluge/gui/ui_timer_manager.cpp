@@ -21,7 +21,7 @@
 #include "gui/ui/sound_editor.h"
 #include "gui/views/automation_view.h"
 #include "gui/views/instrument_clip_view.h"
-#include "gui/views/performance_session_view.h"
+#include "gui/views/performance_view.h"
 #include "gui/views/session_view.h"
 #include "gui/views/view.h"
 #include "hid/display/display.h"
@@ -99,6 +99,17 @@ void UITimerManager::routine() {
 
 					break;
 
+				case TimerName::LOADING_ANIMATION:
+					if (display->haveOLED()) {
+						auto* oled = static_cast<deluge::hid::display::OLED*>(display);
+						oled->timerRoutine();
+					}
+					else {
+						display->timerRoutine();
+					}
+
+					break;
+
 				case TimerName::LED_BLINK:
 				case TimerName::LED_BLINK_TYPE_1:
 					indicator_leds::ledBlinkTimeout(i - util::to_underlying(TimerName::LED_BLINK));
@@ -121,7 +132,11 @@ void UITimerManager::routine() {
 					break;
 
 				case TimerName::NOTE_ROW_BLINK:
-					automationView.blinkSelectedNoteRow();
+					instrumentClipView.blinkSelectedNoteRow();
+					break;
+
+				case TimerName::SELECTED_CLIP_PULSE:
+					sessionView.gridPulseSelectedClip();
 					break;
 
 				case TimerName::MATRIX_DRIVER:
@@ -226,6 +241,10 @@ void UITimerManager::routine() {
 				case TimerName::SYSEX_DISPLAY:
 					HIDSysex::sendDisplayIfChanged();
 					break;
+
+				// explicit fallthrough cases
+				case TimerName::METER_INDICATOR_BLINK: // really nothing for this?
+				case TimerName::NUM_TIMERS:;
 				}
 			}
 		}

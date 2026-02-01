@@ -39,20 +39,27 @@ class ModelStackWithSoundFlags;
 /// interface to the rest of the system when displaying information about the underlying modulation state.
 class ModControllable {
 public:
-	ModControllable();
+	ModControllable() = default;
+	virtual ~ModControllable() = default;
 	virtual bool modEncoderButtonAction(uint8_t whichModEncoder, bool on, ModelStackWithThreeMainThings* modelStack) {
 		return false;
 	} // Returns whether Instrument was changed
-	virtual void modButtonAction(uint8_t whichModButton, bool on, ParamManagerForTimeline* paramManager){};
+	virtual void modButtonAction(uint8_t whichModButton, bool on, ParamManagerForTimeline* paramManager) {};
 	virtual ModelStackWithAutoParam*
 	getParamFromModEncoder(int32_t whichModEncoder, ModelStackWithThreeMainThings* modelStack,
 	                       bool allowCreation = true); // Check that autoParam isn't NULL, after calling this.
-	virtual ModelStackWithAutoParam* getParamFromMIDIKnob(
-	    MIDIKnob* knob,
-	    ModelStackWithThreeMainThings* modelStack); // Check that autoParam isn't NULL, after calling this
-	virtual uint8_t* getModKnobMode();              // Return NULL if different modes not supported
+
+	/// Check that autoParam isn't NULL, after calling this
+	virtual ModelStackWithAutoParam* getParamFromMIDIKnob(MIDIKnob& knob, ModelStackWithThreeMainThings* modelStack);
+
+	virtual uint8_t* getModKnobMode(); // Return NULL if different modes not supported
 	virtual bool isKit() { return false; }
+	virtual bool isSong() { return false; }
 	virtual bool isEditingComp() { return false; }
+	virtual bool valueChangedEnoughToMatter(int32_t old_value, int32_t new_value, deluge::modulation::params::Kind kind,
+	                                        uint32_t paramID) {
+		return old_value != new_value;
+	}
 	virtual int32_t getKnobPosForNonExistentParam(
 	    int32_t whichModEncoder,
 	    ModelStackWithAutoParam* modelStack); // modelStack->autoParam will be NULL in this rare case!!
@@ -61,10 +68,10 @@ public:
 		return ActionResult::NOT_DEALT_WITH;
 	}
 	virtual bool allowNoteTails(ModelStackWithSoundFlags* modelStack, bool disregardSampleLoop = false) { return true; }
-	virtual void polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t whichExpressionDimension,
+	virtual void polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t expressionDimension,
 	                                                      int32_t channelOrNoteNumber,
 	                                                      MIDICharacteristic whichCharacteristic) {}
-	virtual void monophonicExpressionEvent(int32_t newValue, int32_t whichExpressionDimension) {}
+	virtual void monophonicExpressionEvent(int32_t newValue, int32_t expressionDimension) {}
 
 protected:
 	/// What kind of unpatched parameters this ModControllable uses.

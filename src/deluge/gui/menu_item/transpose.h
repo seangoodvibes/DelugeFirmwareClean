@@ -19,6 +19,8 @@
 #include "definitions_cxx.hpp"
 #include "gui/menu_item/patched_param.h"
 
+#include <hid/buttons.h>
+
 namespace deluge::gui::menu_item {
 
 class Transpose : public Decimal, public PatchedParam {
@@ -46,8 +48,8 @@ public:
 
 	void unlearnAction() final { MenuItemWithCCLearning::unlearnAction(); }
 	bool allowsLearnMode() final { return MenuItemWithCCLearning::allowsLearnMode(); }
-	void learnKnob(::MIDIDevice* fromDevice, int32_t whichKnob, int32_t modKnobMode, int32_t midiChannel) final {
-		MenuItemWithCCLearning::learnKnob(fromDevice, whichKnob, modKnobMode, midiChannel);
+	void learnKnob(::MIDICable* cable, int32_t whichKnob, int32_t modKnobMode, int32_t midiChannel) final {
+		MenuItemWithCCLearning::learnKnob(cable, whichKnob, modKnobMode, midiChannel);
 	};
 };
 

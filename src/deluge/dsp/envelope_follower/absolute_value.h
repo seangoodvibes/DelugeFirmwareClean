@@ -19,10 +19,20 @@
 
 #include "dsp/stereo_sample.h"
 #include <cmath>
+#include <span>
+
 class AbsValueFollower {
 public:
 	AbsValueFollower() = default;
 	void setup(q31_t attack, q31_t release);
+
+	/// Reset the state of the envelope follower
+	void reset() {
+		meanL = 0;
+		lastMeanL = 0;
+		meanR = 0;
+		lastMeanR = 0;
+	}
 
 	// attack/release in range 0 to 2^31
 	inline q31_t getAttack() { return attackKnobPos; }
@@ -45,7 +55,7 @@ public:
 		return releaseMS;
 	};
 
-	StereoFloatSample calcApproxRMS(StereoSample* buffer, uint16_t numSamples);
+	StereoFloatSample calcApproxRMS(std::span<StereoSample> buffer);
 
 private:
 	float runEnvelope(float current, float desired, float numSamples);
@@ -53,7 +63,7 @@ private:
 	float attackMS{1};
 	float releaseMS{10};
 	// parameters in use
-	float a_ = a_ = (-1000.0f / kSampleRate) / attackMS;
+	float a_ = (-1000.0f / kSampleRate) / attackMS;
 
 	float r_ = (-1000.0f / kSampleRate) / releaseMS;
 

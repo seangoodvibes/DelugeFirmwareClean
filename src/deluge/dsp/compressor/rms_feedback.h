@@ -21,8 +21,9 @@
 #include "dsp/filter/ladder_components.h"
 #include "dsp/stereo_sample.h"
 #include <cmath>
+#include <span>
 
-class RMSFeedbackCompressor {
+class [[gnu::hot]] RMSFeedbackCompressor {
 public:
 	RMSFeedbackCompressor();
 
@@ -54,12 +55,12 @@ public:
 	/// @param volAdjustL Linear gain to apply to the left channel as a 4.27 signed fixed point number.
 	/// @param volAdjustL Linear gain to apply to the right channel as a 4.27 signed fixed point number.
 	/// @param finalVolume Linear peak-to-peak volume scale, as a 3.29 fixed-point integer.
-	void render(StereoSample* buffer, uint16_t numSamples, q31_t volAdjustL, q31_t volAdjustR, q31_t finalVolume);
+	void render(std::span<StereoSample> buffer, q31_t volAdjustL, q31_t volAdjustR, q31_t finalVolume);
 
 	/// Render the compressor with neutral left/right gain and with the finalVolume tweaked so the compressor applies
 	/// 0db gain change at theshold zero. Used by the per-clip compressors because the clip volume is applied without
 	/// the compressor being involved.
-	void renderVolNeutral(StereoSample* buffer, uint16_t numSamples, q31_t finalVolume);
+	void renderVolNeutral(std::span<StereoSample> buffer, q31_t finalVolume);
 
 	/// Compute an updated envelope value, using the attack time constant if desired > current and the release time
 	/// constant otherwise.
@@ -69,10 +70,7 @@ public:
 	[[nodiscard]] inline constexpr q31_t getAttack() const { return attackKnobPos; }
 
 	/// Get the current attack time constant in MS for a 3db change
-	///
-	/// @todo This currently rounds (down) to the nearest millisecond, it would probably be nice to expose at least a
-	/// little more of the underlying precsision.
-	[[nodiscard]] inline constexpr int32_t getAttackMS() const { return attackMS; }
+	[[nodiscard]] inline constexpr float getAttackMS() const { return attackMS; }
 
 	/// Set the attack time constant from a full-scale (0 to 2^31) number.
 	///
@@ -87,11 +85,9 @@ public:
 
 	/// Get the current release time constant in terms of the full knob range (0 to 2^31)
 	[[nodiscard]] inline constexpr q31_t getRelease() const { return releaseKnobPos; }
+
 	/// Get the current release time constant in MS for a 3db change
-	///
-	/// @todo This currently rounds (down) to the nearest millisecond, it would probably be nice to expose at least a
-	/// little more of the underlying precsision.
-	[[nodiscard]] inline constexpr int32_t getReleaseMS() const { return releaseMS; }
+	[[nodiscard]] inline constexpr float getReleaseMS() const { return releaseMS; }
 
 	/// Set the release time constant from a full-scale (0 to 2^31) number.
 	///
@@ -117,11 +113,8 @@ public:
 	/// Get the current ratio as a full-scale (0 to 2^31) number
 	[[nodiscard]] inline constexpr q31_t getRatio() const { return ratioKnobPos; }
 
-	/// Get the current ratio as an integer
-	///
-	/// @todo Thsi currently rounds (down) to the nearest integer, it would be nice to expose at least a little more of
-	/// the underlying precision.
-	[[nodiscard]] inline constexpr int32_t getRatioForDisplay() const { return ratio; }
+	/// Get the current ratio as a float
+	[[nodiscard]] inline constexpr float getRatioForDisplay() const { return ratio; }
 
 	/// Set the ratio based on a full-scale (0 to 2^31) number.
 	///
@@ -137,7 +130,7 @@ public:
 	q31_t getSidechain() { return sideChainKnobPos; }
 
 	/// Get the current sidechain cutoff frequency in hertz.
-	[[nodiscard]] inline constexpr int32_t getSidechainForDisplay() const { return fc_hz; }
+	[[nodiscard]] inline constexpr float getSidechainForDisplay() const { return fc_hz; }
 
 	/// Set the sidechain cutoff frequency from a full-scale (0 to 2^31) integer.
 	///
@@ -177,7 +170,7 @@ public:
 	void updateER(float numSamples, q31_t finalVolume);
 
 	/// Calculate the RMS amplitude, post internal HPF, of the samples.
-	float calcRMS(StereoSample* buffer, uint16_t numSamples);
+	float calcRMS(std::span<StereoSample> buffer);
 
 	/// Amount of gain reduction applied during the last render pass, in 6.2 fixed point decibels
 	uint8_t gainReduction = 0;

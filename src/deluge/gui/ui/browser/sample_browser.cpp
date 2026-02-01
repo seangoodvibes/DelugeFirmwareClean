@@ -16,13 +16,18 @@
  */
 
 #include "definitions_cxx.hpp"
+#include "fatfs.hpp"
+#include "hid/button.h"
 #include "model/sample/sample.h"
+#include "util/try.h"
+#include <ranges>
 #undef __GNU_VISIBLE
 #define __GNU_VISIBLE 1 // Makes strcasestr visible. Might already be the reason for the define above
 #include "extern.h"
 #include "gui/context_menu/sample_browser/kit.h"
 #include "gui/context_menu/sample_browser/synth.h"
 #include "gui/l10n/l10n.h"
+#include "gui/menu_item/horizontal_menu.h"
 #include "gui/menu_item/multi_range.h"
 #include "gui/ui/audio_recorder.h"
 #include "gui/ui/browser/sample_browser.h"
@@ -40,7 +45,6 @@
 #include "hid/display/oled.h"
 #include "hid/led/indicator_leds.h"
 #include "hid/led/pad_leds.h"
-#include "hid/matrix/matrix_driver.h"
 #include "io/debug/log.h"
 #include "memory/general_memory_allocator.h"
 #include "model/action/action_logger.h"
@@ -65,7 +69,6 @@
 #include "storage/flash_storage.h"
 #include "storage/multi_range/multisample_range.h"
 #include "storage/storage_manager.h"
-#include "storage/wave_table/wave_table.h"
 #include "util/d_string.h"
 #include "util/functions.h"
 #include <cstring>
@@ -84,6 +87,7 @@ SampleBrowser::SampleBrowser() {
 	shouldWrapFolderContents = false;
 	qwertyAlwaysVisible = false;
 	shouldInterpretNoteNamesForThisBrowser = true;
+	qwertyCurrentlyDrawnOnscreen = false;
 }
 
 bool SampleBrowser::opened() {
@@ -93,6 +97,10 @@ bool SampleBrowser::opened() {
 		return false;
 	}
 
+	qwertyAlwaysVisible = false;
+
+	favouritesManager.setCategory("SAMPLES");
+	favouritesChanged();
 	actionLogger.deleteAllLogs();
 
 	allowedFileExtensions = allowedFileExtensionsAudio;
@@ -103,6 +111,8 @@ bool SampleBrowser::opened() {
 
 	currentlyShowingSamplePreview = false;
 
+	autoLoadEnabled = false;
+
 	if (display->haveOLED()) {
 		fileIndexSelected = 0;
 	}
@@ -111,7 +121,7 @@ bool SampleBrowser::opened() {
 		instrumentClipView.cancelAllAuditioning();
 	}
 
-	Error error = storageManager.initSD();
+	Error error = StorageManager::initSD();
 	if (error != Error::NONE) {
 sdError:
 		display->displayError(error);
@@ -230,8 +240,9 @@ void SampleBrowser::folderContentsReady(int32_t entryDirection) {
 void SampleBrowser::currentFileChanged(int32_t movementDirection) {
 
 	// Can start scrolling right now, while next preview loads
-	if (movementDirection && (currentlyShowingSamplePreview || qwertyVisible)) {
+	if (movementDirection && (currentlyShowingSamplePreview || qwertyVisible) && !qwertyAlwaysVisible) {
 		qwertyVisible = false;
+		favouritesVisible = false;
 
 		uiTimerManager.unsetTimer(TimerName::SHORTCUT_BLINK);
 
@@ -252,7 +263,7 @@ void SampleBrowser::exitAndNeverDeleteDrum() {
 
 // Will "delete drum if possible".
 void SampleBrowser::exitAction() {
-	UI* redrawUI = NULL;
+	UI* redrawUI = nullptr;
 
 	display->setNextTransitionDirection(-1);
 	if (!isUIOpen(&soundEditor)) {
@@ -359,7 +370,6 @@ void SampleBrowser::enterKeyPress() {
 		if (error != Error::NONE) {
 			display->displayError(error);
 			close(); // Don't use goBackToSoundEditor() because that would do a left-scroll
-			return;
 		}
 	}
 
@@ -420,7 +430,7 @@ ActionResult SampleBrowser::buttonAction(deluge::hid::Button b, bool on, bool in
 						return ActionResult::DEALT_WITH;
 					}
 
-					bool allFine = audioFileManager.tryToDeleteAudioFileFromMemoryIfItExists(filePath.get());
+					bool allFine = audioFileManager.releaseSampleAtFilePath(filePath);
 
 					if (!allFine) {
 						display->displayPopup(
@@ -468,6 +478,23 @@ ActionResult SampleBrowser::buttonAction(deluge::hid::Button b, bool on, bool in
 		}
 	}
 
+	// Load button: toggle auto-load (only for non-audio clips)
+	else if (b == LOAD && getCurrentClip()->type != ClipType::AUDIO) {
+		if (!on) {
+			autoLoadEnabled = !autoLoadEnabled;
+			indicator_leds::setLedState(IndicatorLED::LOAD, autoLoadEnabled);
+		}
+	}
+	else if (b == KEYBOARD && on) {
+		qwertyAlwaysVisible = !qwertyAlwaysVisible;
+		indicator_leds::setLedState(IndicatorLED::KEYBOARD, qwertyAlwaysVisible);
+		qwertyVisible = qwertyAlwaysVisible;
+		if (qwertyVisible) {
+			favouritesVisible = true;
+			qwertyCurrentlyDrawnOnscreen = true;
+			drawKeys();
+		}
+	}
 	else {
 		return Browser::buttonAction(b, on, inCardRoutine);
 	}
@@ -562,6 +589,12 @@ void SampleBrowser::previewIfPossible(int32_t movementDirection) {
 
 		AudioEngine::previewSample(&filePath, &currentFileItem->filePointer, shouldActuallySound);
 
+		if (autoLoadEnabled && getCurrentClip()->type != ClipType::AUDIO) {
+			// Feature: if Load has been toggled on, then the file will be auto-loaded into the current instrument
+			// as if you had confirmed with the Select encoder, but keeping the browser open.
+			claimCurrentFile(1, 1, 1, true);
+		}
+
 		/*
 		if (movementDirection && movementDirection * Encoders::encoders[ENCODER_THIS_CPU_SELECT].detentPos > 0 &&
 		numFilesFoundInRightDirection > 1) { D_PRINTLN("returned 2"); return;
@@ -583,7 +616,7 @@ void SampleBrowser::previewIfPossible(int32_t movementDirection) {
 				waveformBasicNavigator.opened();
 
 				// If want scrolling animation
-				if (movementDirection) {
+				if (movementDirection && !qwertyAlwaysVisible) {
 					waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
 					                                  waveformBasicNavigator.xZoom, PadLEDs::imageStore,
 					                                  &waveformBasicNavigator.renderData);
@@ -595,10 +628,10 @@ void SampleBrowser::previewIfPossible(int32_t movementDirection) {
 
 				// Or if want instant snap render
 				else {
-					if (qwertyVisible) {
+					if ((qwertyVisible && !qwertyCurrentlyDrawnOnscreen) || qwertyAlwaysVisible) {
 						drawKeys();
 					}
-					else {
+					else if (!qwertyVisible) {
 						waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
 						                                  waveformBasicNavigator.xZoom, PadLEDs::image,
 						                                  &waveformBasicNavigator.renderData);
@@ -617,7 +650,8 @@ void SampleBrowser::previewIfPossible(int32_t movementDirection) {
 	if (!didDraw) {
 
 		// But if we need to get rid of whatever was onscreen...
-		if (currentlyShowingSamplePreview || (qwertyCurrentlyDrawnOnscreen && !qwertyVisible)) {
+		if ((currentlyShowingSamplePreview || (qwertyCurrentlyDrawnOnscreen && !qwertyVisible))
+		    && !qwertyAlwaysVisible) {
 
 			currentlyShowingSamplePreview = false;
 			qwertyCurrentlyDrawnOnscreen = qwertyVisible;
@@ -680,6 +714,7 @@ possiblyExit:
 				}
 
 				qwertyVisible = true;
+				favouritesVisible = true;
 
 				uiTimerManager.unsetTimer(TimerName::SHORTCUT_BLINK);
 				PadLEDs::reassessGreyout(true);
@@ -690,11 +725,16 @@ possiblyExit:
 
 				enteredTextEditPos = 0;
 				displayText(false);
+
+				// Process first press only if its not a favourite row press to prevent blind keypresses
+				if (y < favouriteRow) {
+					return Browser::padAction(x, y, on);
+				}
 			}
 		}
-
-		if (qwertyVisible) {
-			return QwertyUI::padAction(x, y, on);
+		// Only process the QWERTY keypress if Keyboard is visible to prevent blind keypresses
+		else if (qwertyVisible) {
+			return Browser::padAction(x, y, on);
 		}
 		else {
 			return ActionResult::DEALT_WITH;
@@ -708,27 +748,27 @@ Error SampleBrowser::claimAudioFileForInstrument(bool makeWaveTableWorkAtAllCost
 	soundEditor.cutSound();
 
 	AudioFileHolder* holder = soundEditor.getCurrentAudioFileHolder();
-	holder->setAudioFile(NULL);
+	holder->setAudioFile(nullptr);
 	Error error = getCurrentFilePath(&holder->filePath);
 	if (error != Error::NONE) {
 		return error;
 	}
 
-	return holder->loadFile(soundEditor.currentSource->sampleControls.reversed, true, true, CLUSTER_ENQUEUE, 0,
-	                        makeWaveTableWorkAtAllCosts);
+	return holder->loadFile(soundEditor.currentSource->sampleControls.isCurrentlyReversed(), true, true,
+	                        CLUSTER_ENQUEUE, nullptr, makeWaveTableWorkAtAllCosts);
 }
 
 Error SampleBrowser::claimAudioFileForAudioClip() {
 	soundEditor.cutSound();
 
 	AudioFileHolder* holder = soundEditor.getCurrentAudioFileHolder();
-	holder->setAudioFile(NULL);
+	holder->setAudioFile(nullptr);
 	Error error = getCurrentFilePath(&holder->filePath);
 	if (error != Error::NONE) {
 		return error;
 	}
 
-	bool reversed = getCurrentAudioClip()->sampleControls.reversed;
+	bool reversed = getCurrentAudioClip()->sampleControls.isCurrentlyReversed();
 	error = holder->loadFile(reversed, true, true);
 
 	// If there's a pre-margin, we want to set an attack-time
@@ -741,7 +781,8 @@ Error SampleBrowser::claimAudioFileForAudioClip() {
 
 // This display-> any (rare) specific errors generated, then spits out just a boolean success.
 // For the "may" arguments, 0 means no; 1 means auto; 2 means do definitely as the user has specifically requested it.
-bool SampleBrowser::claimCurrentFile(int32_t mayDoPitchDetection, int32_t mayDoSingleCycle, int32_t mayDoWaveTable) {
+bool SampleBrowser::claimCurrentFile(int32_t mayDoPitchDetection, int32_t mayDoSingleCycle, int32_t mayDoWaveTable,
+                                     bool loadWithoutExiting) {
 
 	if (getCurrentClip()->type == ClipType::AUDIO) {
 		if (getCurrentClip()->getCurrentlyRecordingLinearly()) {
@@ -791,12 +832,13 @@ removeLoadingAnimationAndGetOut:
 		clip->sampleHolder.transpose = 0;
 		clip->sampleHolder.cents = 0;
 		clip->sampleControls.reversed = false;
+		clip->sampleControls.invertReversed = false;
 	}
 
 	// Otherwise, we're something to do with an Instrument...
 	else {
 
-		soundEditor.currentSound->unassignAllVoices(); // We used to only do this if osc type wasn't already SAMPLE...
+		soundEditor.currentSound->killAllVoices(); // We used to only do this if osc type wasn't already SAMPLE...
 
 		bool makeWaveTableWorkAtAllCosts = (mayDoWaveTable == 2) || (mayDoSingleCycle == 2)
 		                                   || (soundEditor.currentSound->getSynthMode() == SynthMode::RINGMOD);
@@ -855,7 +897,7 @@ doLoadAsWaveTable:
 				if (!soundEditor.currentSound->modKnobs[7][0].paramDescriptor.isSetToParamWithNoSource(
 				        params::LOCAL_OSC_B_WAVE_INDEX)) {
 					soundEditor.currentSound->modKnobs[7][0].paramDescriptor.setToHaveParamAndSource(
-					    params::LOCAL_OSC_A_WAVE_INDEX, PatchSource::LFO_LOCAL);
+					    params::LOCAL_OSC_A_WAVE_INDEX, PatchSource::LFO_LOCAL_1);
 				}
 			}
 			else { // Osc 2
@@ -960,7 +1002,7 @@ doLoadAsSample:
 				drum->name.clear();
 
 				String newName;
-				if (!numCharsInPrefix) {
+				if (!numCharsInPrefix || display->haveOLED()) {
 					newName.set(&enteredText);
 				}
 				else {
@@ -1036,8 +1078,25 @@ doLoadAsSample:
 		}
 	}
 
-	exitAndNeverDeleteDrum();
-	uiNeedsRendering(&audioClipView);
+	if (!loadWithoutExiting) {
+		exitAndNeverDeleteDrum();
+
+		if (menuItemHeadingTo != nullptr && parentMenuHeadingTo != nullptr) {
+			if (isUIOpen(&soundEditor)) {
+				closeUI(&soundEditor);
+			}
+
+			parentMenuHeadingTo->focusChild(menuItemHeadingTo);
+			soundEditor.menuItemNavigationRecord[0] = parentMenuHeadingTo;
+			soundEditor.navigationDepth = 0;
+			openUI(&soundEditor);
+
+			parentMenuHeadingTo = nullptr;
+			menuItemHeadingTo = nullptr;
+		}
+
+		uiNeedsRendering(&audioClipView);
+	}
 	display->removeWorkingAnimation();
 	return true;
 }
@@ -1097,7 +1156,7 @@ void sortSamples(bool (*sortFunction)(Sample*, Sample*), int32_t numSamples, Sam
 	// Go through various iterations of numComparing
 	while (numComparing < numSamples) {
 
-		AudioEngine::routineWithClusterLoading(); // --------------------------------------------------
+		AudioEngine::routineWithClusterLoading();
 
 		// And now, for this selected comparison size, do a number of comparisions
 		for (int32_t whichComparison = 0; whichComparison * numComparing * 2 < numSamples; whichComparison++) {
@@ -1170,11 +1229,10 @@ bool SampleBrowser::loadAllSamplesInFolder(bool detectPitch, int32_t* getNumSamp
 		previouslyViewedFilename = currentFileItem->filename.get();
 	}
 
-	FRESULT result = f_opendir(&staticDIR, dirToLoad.get());
-	if (result != FR_OK) {
+	staticDIR = D_TRY_CATCH(FatFS::Directory::open(dirToLoad.get()), error, {
 		display->displayError(Error::SD_CARD);
 		return false;
-	}
+	});
 
 	int32_t numSamples = 0;
 
@@ -1185,22 +1243,17 @@ bool SampleBrowser::loadAllSamplesInFolder(bool detectPitch, int32_t* getNumSamp
 	if (false) {
 removeReasonsFromSamplesAndGetOut:
 		// Remove reasons from any samples we loaded in just before
-		for (int32_t e = 0; e < audioFileManager.audioFiles.getNumElements(); e++) {
-			AudioFile* audioFile = (AudioFile*)audioFileManager.audioFiles.getElement(e);
+		for (Sample* thisSample : audioFileManager.sampleFiles | std::views::values) {
 
-			if (audioFile->type == AudioFileType::SAMPLE) {
-				Sample* thisSample = (Sample*)audioFile;
-
-				// If this sample is one of the ones we loaded a moment ago...
-				if (thisSample->partOfFolderBeingLoaded) {
-					thisSample->partOfFolderBeingLoaded = false;
+			// If this sample is one of the ones we loaded a moment ago...
+			if (thisSample->partOfFolderBeingLoaded) {
+				thisSample->partOfFolderBeingLoaded = false;
 #if ALPHA_OR_BETA_VERSION
-					if (thisSample->numReasonsToBeLoaded <= 0) {
-						FREEZE_WITH_ERROR("E213"); // I put this here to try and catch an E004 Luc got
-					}
-#endif
-					thisSample->removeReason("E392"); // Remove that temporary reason we added
+				if (thisSample->numReasonsToBeLoaded <= 0) {
+					FREEZE_WITH_ERROR("E213"); // I put this here to try and catch an E004 Luc got
 				}
+#endif
+				thisSample->removeReason("E392"); // Remove that temporary reason we added
 			}
 		}
 
@@ -1208,7 +1261,7 @@ removeReasonsFromSamplesAndGetOut:
 		return false;
 	}
 
-	AudioEngine::routineWithClusterLoading(); // --------------------------------------------------
+	AudioEngine::routineWithClusterLoading();
 
 	int32_t numCharsInPrefixForFolderLoad = 65535;
 
@@ -1224,10 +1277,13 @@ removeReasonsFromSamplesAndGetOut:
 		audioFileManager.loadAnyEnqueuedClusters();
 		FilePointer thisFilePointer;
 
-		result = f_readdir_get_filepointer(&staticDIR, &staticFNO, &thisFilePointer); /* Read a directory item */
+		/* Read a directory item */
+		std::tie(staticFNO, thisFilePointer) = D_TRY_CATCH(staticDIR.read_and_get_filepointer(), error, {
+			break; // break on error
+		});
 
-		if (result != FR_OK || staticFNO.fname[0] == 0) {
-			break; // Break on error or end of dir
+		if (staticFNO.fname[0] == 0) {
+			break; // Break on end of dir
 		}
 		if (staticFNO.fname[0] == '.') {
 			continue; // Ignore dot entry
@@ -1256,13 +1312,17 @@ removeReasonsFromSamplesAndGetOut:
 
 		filePath.concatenateAtPos(staticFNO.fname, dirWithSlashLength);
 
-		Sample* newSample = (Sample*)audioFileManager.getAudioFileFromFilename(
-		    &filePath, true, &error, &thisFilePointer,
-		    AudioFileType::SAMPLE); // We really want to be able to pass a file pointer in here
-		if (error != Error::NONE || !newSample) {
-			f_closedir(&staticDIR);
+		// We really want to be able to pass a file pointer in here
+		auto maybeNewSample =
+		    audioFileManager.getAudioFileFromFilename(filePath, true, &thisFilePointer, AudioFileType::SAMPLE);
+
+		if (!maybeNewSample.has_value() || maybeNewSample.value() == nullptr) {
+			error = maybeNewSample.error_or(Error::NONE);
+			staticDIR.close();
 			goto removeReasonsFromSamplesAndGetOut;
 		}
+
+		auto* newSample = static_cast<Sample*>(maybeNewSample.value());
 
 		newSample->addReason();
 		newSample->partOfFolderBeingLoaded = true;
@@ -1281,7 +1341,7 @@ removeReasonsFromSamplesAndGetOut:
 
 		numSamples++;
 	}
-	f_closedir(&staticDIR);
+	staticDIR.close();
 
 	if (getPrefixAndDirLength) {
 		// If just one file, there's no prefix.
@@ -1309,31 +1369,25 @@ removeReasonsFromSamplesAndGetOut:
 
 	// Go through each sample in memory that was from the folder in question, adding them to our pointer list
 	int32_t sampleI = 0;
-	for (int32_t e = 0; e < audioFileManager.audioFiles.getNumElements(); e++) {
-		AudioFile* audioFile = (AudioFile*)audioFileManager.audioFiles.getElement(e);
+	for (Sample* thisSample : audioFileManager.sampleFiles | std::views::values) {
+		// If this sample is one of the ones we loaded a moment ago...
+		if (thisSample->partOfFolderBeingLoaded) {
+			thisSample->partOfFolderBeingLoaded = false;
 
-		if (audioFile->type == AudioFileType::SAMPLE) {
+			if (discardingMIDINoteFromFile) {
+				thisSample->midiNoteFromFile = -1;
+			}
 
-			Sample* thisSample = (Sample*)audioFile;
-			// If this sample is one of the ones we loaded a moment ago...
-			if (thisSample->partOfFolderBeingLoaded) {
-				thisSample->partOfFolderBeingLoaded = false;
+			if (detectPitch) {
+				thisSample->workOutMIDINote(doingSingleCycle);
+			}
 
-				if (discardingMIDINoteFromFile) {
-					thisSample->midiNoteFromFile = -1;
-				}
+			*thisSamplePointer = thisSample;
+			sampleI++;
+			thisSamplePointer++;
 
-				if (detectPitch) {
-					thisSample->workOutMIDINote(doingSingleCycle);
-				}
-
-				*thisSamplePointer = thisSample;
-				sampleI++;
-				thisSamplePointer++;
-
-				if (sampleI == numSamples) {
-					break; // Just for safety
-				}
+			if (sampleI == numSamples) {
+				break; // Just for safety
 			}
 		}
 	}
@@ -1602,7 +1656,7 @@ doReturnFalse:
 
 	D_PRINTLN("loaded and sorted samples");
 
-	AudioEngine::routineWithClusterLoading(); // --------------------------------------------------
+	AudioEngine::routineWithClusterLoading();
 
 	// Delete all but first pre-existing range
 	int32_t oldNumRanges = soundEditor.currentSource->ranges.getNumElements();
@@ -1613,7 +1667,7 @@ doReturnFalse:
 	// If we now want more than one range, be efficient by getting our array of ranges to pre-allocate all the memory
 	// it's going to use
 	if (numSamples > 1) {
-		soundEditor.currentSound->unassignAllVoices();
+		soundEditor.currentSound->killAllVoices();
 		AudioEngine::audioRoutineLocked = true;
 		bool success = soundEditor.currentSource->ranges.ensureEnoughSpaceAllocated(numSamples - 1);
 		AudioEngine::audioRoutineLocked = false;
@@ -1698,7 +1752,7 @@ skipOctaveCorrection:
 	int32_t numWithResultingLoopEndPoints = 0;
 
 	if (soundEditor.currentSource->oscType != OscType::SAMPLE) {
-		soundEditor.currentSound->unassignAllVoices();
+		soundEditor.currentSound->killAllVoices();
 		soundEditor.currentSource->setOscType(OscType::SAMPLE);
 	}
 
@@ -1707,7 +1761,7 @@ skipOctaveCorrection:
 	for (int32_t s = 0; s < numSamples; s++) {
 
 		if (!(s & 31)) {
-			AudioEngine::routineWithClusterLoading(); // --------------------------------------------------
+			AudioEngine::routineWithClusterLoading();
 		}
 
 		Sample* thisSample = sortArea[s];
@@ -1751,7 +1805,8 @@ skipOctaveCorrection:
 		range->topNote = topNote;
 
 		range->sampleHolder.filePath.set(&thisSample->filePath);
-		range->sampleHolder.setAudioFile(thisSample, soundEditor.currentSource->sampleControls.reversed, true);
+		range->sampleHolder.setAudioFile(thisSample, soundEditor.currentSource->sampleControls.isCurrentlyReversed(),
+		                                 true);
 		bool rangeCoversJustOneNote = (topNote == lastTopNote + 1);
 		range->sampleHolder.setTransposeAccordingToSamplePitch(false, doingSingleCycle, rangeCoversJustOneNote,
 		                                                       topNote);
@@ -1827,7 +1882,7 @@ bool SampleBrowser::importFolderAsKit() {
 	Sample** sortArea;
 
 	int32_t prefixAndDirLength;
-	bool success = loadAllSamplesInFolder(false, &numSamples, &sortArea, NULL, &prefixAndDirLength);
+	bool success = loadAllSamplesInFolder(false, &numSamples, &sortArea, nullptr, &prefixAndDirLength);
 
 	if (!success) {
 doReturnFalse:
@@ -1858,14 +1913,14 @@ doReturnFalse:
 				range = source->getOrCreateFirstRange();
 				if (!range) {
 getOut:
-					f_closedir(&staticDIR);
+					staticDIR.close();
 					display->displayError(Error::INSUFFICIENT_RAM);
 					goto doReturnFalse;
 				}
 
 				// Ensure osc type is "sample". For the later drums, calling setupAsSample() does this same thing
 				if (soundEditor.currentSource->oscType != OscType::SAMPLE) {
-					soundEditor.currentSound->unassignAllVoices();
+					soundEditor.currentSound->killAllVoices();
 					soundEditor.currentSource->setOscType(OscType::SAMPLE);
 				}
 
@@ -1884,7 +1939,7 @@ getOut:
 					// getCurrentClip(), false);
 				}
 
-				drum->unassignAllVoices();
+				drum->killAllVoices();
 			}
 
 			// Or, for subsequent samples...
@@ -1922,9 +1977,9 @@ getOut:
 			}
 
 			AudioFileHolder* holder = range->getAudioFileHolder();
-			holder->setAudioFile(NULL);
+			holder->setAudioFile(nullptr);
 			holder->filePath.set(&thisSample->filePath);
-			holder->setAudioFile(thisSample, source->sampleControls.reversed, true);
+			holder->setAudioFile(thisSample, source->sampleControls.isCurrentlyReversed(), true);
 
 			autoDetectSideChainSending(drum, source, thisSample->filePath.get());
 
@@ -2012,6 +2067,7 @@ ActionResult SampleBrowser::horizontalEncoderAction(int32_t offset) {
 	}
 	else {
 		qwertyVisible = true;
+		favouritesVisible = true;
 
 		uiTimerManager.unsetTimer(TimerName::SHORTCUT_BLINK);
 		PadLEDs::reassessGreyout(true);
@@ -2025,6 +2081,9 @@ ActionResult SampleBrowser::horizontalEncoderAction(int32_t offset) {
 }
 
 ActionResult SampleBrowser::verticalEncoderAction(int32_t offset, bool inCardRoutine) {
+	if (Buttons::isShiftButtonPressed()) {
+		return Browser::verticalEncoderAction(offset, false);
+	}
 	if (getRootUI() == &instrumentClipView) {
 		if (Buttons::isShiftButtonPressed() || Buttons::isButtonPressed(deluge::hid::button::X_ENC)) {
 			return ActionResult::DEALT_WITH;

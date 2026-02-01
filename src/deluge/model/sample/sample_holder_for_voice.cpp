@@ -35,8 +35,8 @@ SampleHolderForVoice::SampleHolderForVoice() {
 	startMSec = 0;
 	endMSec = 0;
 
-	for (int32_t l = 0; l < kNumClustersLoadedAhead; l++) {
-		clustersForLoopStart[l] = NULL;
+	for (auto& l : clustersForLoopStart) {
+		l = nullptr;
 	}
 }
 
@@ -45,7 +45,7 @@ SampleHolderForVoice::~SampleHolderForVoice() {
 	// overriding of that virtual function won't happen as we've already been destructed!
 	for (int32_t l = 0; l < kNumClustersLoadedAhead; l++) {
 		if (clustersForLoopStart[l]) {
-			audioFileManager.removeReasonFromCluster(clustersForLoopStart[l], "E247");
+			audioFileManager.removeReasonFromCluster(*clustersForLoopStart[l], "E247");
 		}
 	}
 }
@@ -54,10 +54,10 @@ void SampleHolderForVoice::unassignAllClusterReasons(bool beingDestructed) {
 	SampleHolder::unassignAllClusterReasons(beingDestructed);
 	for (int32_t l = 0; l < kNumClustersLoadedAhead; l++) {
 		if (clustersForLoopStart[l]) {
-			audioFileManager.removeReasonFromCluster(clustersForLoopStart[l],
-			                                         "E320"); // Happened to me while auto-pilot testing, I think
+			// Happened to me while auto-pilot testing, I think
+			audioFileManager.removeReasonFromCluster(*clustersForLoopStart[l], "E320");
 			if (!beingDestructed) {
-				clustersForLoopStart[l] = NULL;
+				clustersForLoopStart[l] = nullptr;
 			}
 		}
 	}
@@ -95,8 +95,7 @@ void SampleHolderForVoice::claimClusterReasons(bool reversed, int32_t clusterLoa
 
 	else if (((Sample*)audioFile)->clusters.getNumElements() <= 4) {
 		// claim the next few reasons for the sample instead since we can keep it all cached
-		int32_t nextClusterStartByte =
-		    ((Sample*)audioFile)->audioDataStartPosBytes + audioFileManager.clusterSizeMagnitude << 1;
+		int32_t nextClusterStartByte = (((Sample*)audioFile)->audioDataStartPosBytes + Cluster::size_magnitude) << 1;
 
 		claimClusterReasonsForMarker(clustersForLoopStart, nextClusterStartByte, playDirection, clusterLoadInstruction);
 	}
@@ -105,8 +104,8 @@ void SampleHolderForVoice::claimClusterReasons(bool reversed, int32_t clusterLoa
 	else {
 		for (int32_t l = 0; l < kNumClustersLoadedAhead; l++) {
 			if (clustersForLoopStart[l]) {
-				audioFileManager.removeReasonFromCluster(clustersForLoopStart[l], "E246");
-				clustersForLoopStart[l] = NULL;
+				audioFileManager.removeReasonFromCluster(*clustersForLoopStart[l], "E246");
+				clustersForLoopStart[l] = nullptr;
 			}
 		}
 	}
@@ -209,7 +208,7 @@ void SampleHolderForVoice::sampleBeenSet(bool reversed, bool manuallySelected) {
 		// Prior to V2.1.x, sample markers were stored as milliseconds. Try loading those now. Note - V2.1.x did still
 		// write these values in addition to the new, sample-based ones, for backward compatibility. But we have to 100%
 		// ignore these, cos it seems they were sometimes written incorrectly!
-		if (smDeserializer.firmware_version < FirmwareVersion::official({2, 1, 0, "beta"})) {
+		if (song_firmware_version < FirmwareVersion::official({2, 1, 0, "beta"})) {
 
 			bool convertedMSecValues = false;
 

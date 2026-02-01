@@ -142,7 +142,7 @@ void AutoParam::setCurrentValueInResponseToUserInput(int32_t value, ModelStackWi
 			// If the Clip is too short to meaningfully record anything / not cause an error
 			int32_t effectiveLength = modelStack->getLoopLength();
 			if (ticksToClear >= effectiveLength) {
-				deleteAutomation(NULL, modelStack);
+				deleteAutomation(nullptr, modelStack);
 				goto getOut;
 			}
 
@@ -827,7 +827,6 @@ void AutoParam::setupInterpolation(ParamNode* nextNodeInOurDirection, int32_t ef
 	}
 }
 
-// Returns whether a change was made to currentValue
 bool AutoParam::tickSamples(int32_t numSamples) {
 	if (!valueIncrementPerHalfTick) {
 		return false;
@@ -844,6 +843,16 @@ bool AutoParam::tickSamples(int32_t numSamples) {
 		currentValue = (valueIncrementPerHalfTick >= 0) ? 2147483647 : -2147483648;
 		valueIncrementPerHalfTick = 0;
 	}
+
+	return true;
+}
+
+bool AutoParam::tickTicks(int32_t numTicks) {
+	if (valueIncrementPerHalfTick == 0) {
+		return false;
+	}
+
+	currentValue = add_saturate(currentValue, valueIncrementPerHalfTick * numTicks * 2);
 
 	return true;
 }
@@ -1162,8 +1171,8 @@ int32_t AutoParam::homogenizeRegion(ModelStackWithAutoParam const* modelStack, i
 	// REGION_EDGE_RIGHT (1)
 
 	ParamNode* edgeNodes[2];
-	edgeNodes[REGION_EDGE_LEFT] = NULL;
-	edgeNodes[REGION_EDGE_RIGHT] = NULL;
+	edgeNodes[REGION_EDGE_LEFT] = nullptr;
+	edgeNodes[REGION_EDGE_RIGHT] = nullptr;
 
 	for (int32_t i = 0; i < 2; i++) {
 		if (edgeIndexes[i] < nodes.getNumElements()) {
@@ -1923,7 +1932,7 @@ Error AutoParam::readFromFile(Deserializer& reader, int32_t readAutomationUpToPo
 			if (numElementsToAllocateFor <= 0) {
 
 				// See how many more chars before the end of the cluster. If there are any...
-				uint32_t charsRemaining = reader.getNumCharsRemainingInValue();
+				uint32_t charsRemaining = reader.getNumCharsRemainingInValueBeforeEndOfCluster();
 				if (charsRemaining) {
 
 					// Allocate space for the right number of notes, and remember how long it'll be before we need to do

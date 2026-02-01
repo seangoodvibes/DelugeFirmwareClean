@@ -3,8 +3,12 @@ import binascii
 import argparse
 import util
 import itertools
-import rtmidi
 import os
+
+advisory = """
+NOTE: Firmware might behave slightly differently when using loadfw than when flashed from SD card.
+Please remember to test flashing your firmware version via SD card before opening a pull request.
+"""
 
 
 def argparser():
@@ -137,6 +141,8 @@ def load_fw(output, handshake, file, delay_ms=2, output_to_file=False):
 
     sysex_data = make_sysex_messages(binary, handshake)
 
+    print(advisory)
+
     if output_to_file:
         with open(output, "wb") as f:
             text = f"Writing SysEx File '{f.name}': "
@@ -155,7 +161,7 @@ def try_read_hex_key():
     try:
         with open(name, "r") as f:
             return f.read().strip()
-    except:
+    except FileNotFoundError:
         hex_key = input(
             "Enter hex key from COMMUNITY FEATURES > ALLOW INSECURE DEVELOP SYSEX MESSAGES: "
         )
@@ -171,7 +177,7 @@ def find_binary(build):
     id = build.upper()
     if id == "RELEASE":
         return "build/Release/deluge.bin"
-    if id == "DBEUG":
+    if id == "DEBUG":
         return "build/Debug/deluge.bin"
     if id == "RELWITHDEBINFO":
         return "build/RelWithDebInfo/deluge.bin"
@@ -183,6 +189,13 @@ def find_binary(build):
 
 
 def main():
+    try:
+        import rtmidi
+    except ImportError:
+        util.install_rtmidi()
+    finally:
+        import rtmidi
+
     hex_key = None
     binary = None
     delay = None

@@ -43,7 +43,7 @@ Source::Source() {
 	timeStretchAmount = 0;
 
 	defaultRangeI = -1;
-	dxPatch = NULL;
+	dxPatch = nullptr;
 }
 
 Source::~Source() {
@@ -55,7 +55,7 @@ Source::~Source() {
 void Source::destructAllMultiRanges() {
 	for (int32_t e = 0; e < ranges.getNumElements(); e++) {
 		AudioEngine::logAction("destructAllMultiRanges()");
-		AudioEngine::routineWithClusterLoading(); // -----------------------------------
+		AudioEngine::routineWithClusterLoading();
 		ranges.getElement(e)->~MultiRange();
 	}
 }
@@ -95,26 +95,24 @@ bool Source::renderInStereo(Sound* s, SampleHolder* sampleHolder) {
 
 void Source::detachAllAudioFiles() {
 	for (int32_t e = 0; e < ranges.getNumElements(); e++) {
-		if (!(e & 7)) {
-			AudioEngine::routineWithClusterLoading(); // --------------------------------------- // 7 works, 15
-			                                          // occasionally drops voices - for multisampled synths
+		if (!(e & 7)) { // 7 works, 15 occasionally drops voices - for multisampled synths
+			AudioEngine::routineWithClusterLoading();
 		}
-		ranges.getElement(e)->getAudioFileHolder()->setAudioFile(NULL);
+		ranges.getElement(e)->getAudioFileHolder()->setAudioFile(nullptr);
 	}
 }
 
 Error Source::loadAllSamples(bool mayActuallyReadFiles) {
 	for (int32_t e = 0; e < ranges.getNumElements(); e++) {
 		AudioEngine::logAction("Source::loadAllSamples");
-		if (!(e & 3)) {
-			AudioEngine::routineWithClusterLoading(); // -------------------------------------- // 3 works, 7
-			                                          // occasionally drops voices - for multisampled synths
+		if (!(e & 3)) { // 3 works, 7 occasionally drops voices - for multisampled synths
+			AudioEngine::routineWithClusterLoading();
 		}
 		if (mayActuallyReadFiles && shouldAbortLoading()) {
 			return Error::ABORTED_BY_USER;
 		}
-		ranges.getElement(e)->getAudioFileHolder()->loadFile(sampleControls.reversed, false, mayActuallyReadFiles,
-		                                                     CLUSTER_ENQUEUE, 0, true);
+		ranges.getElement(e)->getAudioFileHolder()->loadFile(sampleControls.isCurrentlyReversed(), false,
+		                                                     mayActuallyReadFiles, CLUSTER_ENQUEUE, nullptr, true);
 	}
 
 	return Error::NONE;
@@ -128,10 +126,10 @@ void Source::setReversed(bool newReversed) {
 		SampleHolder* holder = (SampleHolder*)range->getAudioFileHolder();
 		Sample* sample = (Sample*)holder->audioFile;
 		if (sample) {
-			if (sampleControls.reversed && holder->endPos > sample->lengthInSamples) {
+			if (sampleControls.isCurrentlyReversed() && holder->endPos > sample->lengthInSamples) {
 				holder->endPos = sample->lengthInSamples;
 			}
-			holder->claimClusterReasons(sampleControls.reversed);
+			holder->claimClusterReasons(sampleControls.isCurrentlyReversed());
 		}
 	}
 }
@@ -141,7 +139,7 @@ MultiRange* Source::getRange(int32_t note) {
 		return ranges.getElement(0);
 	}
 	else if (ranges.getNumElements() == 0) {
-		return NULL;
+		return nullptr;
 	}
 	else {
 		defaultRangeI = ranges.search(note, GREATER_OR_EQUAL);
@@ -171,7 +169,7 @@ MultiRange* Source::getOrCreateFirstRange() {
 		    0); // Default option - allowed e.g. for a new Sound where the current process is the Ranges get set up
 		        // before oscType is switched over to SAMPLE - but this can't happen for WAVETABLE so that's ok
 		if (!newRange) {
-			return NULL;
+			return nullptr;
 		}
 
 		newRange->topNote = 32767;
@@ -239,7 +237,7 @@ bool Source::hasAnyLoopEndPoint() {
 	return false;
 }
 
-// If setting to SAMPLE or WAVETABLE, you must call unassignAllVoices before this, because ranges is going to get
+// If setting to SAMPLE or WAVETABLE, you must call killAllVoices before this, because ranges is going to get
 // emptied.
 void Source::setOscType(OscType newType) {
 

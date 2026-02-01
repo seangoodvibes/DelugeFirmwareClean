@@ -29,12 +29,6 @@
 #include <cstring>
 #include <new>
 
-Instrument::Instrument(OutputType newType) : Output(newType) {
-	editedByUser = false;
-	existsOnCard = false;
-	defaultVelocity = FlashStorage::defaultVelocity;
-}
-
 /*
 Instrument::~Instrument() {
     // Arrangement-only Clips won't get deallocated here - that'll happen from the Song.
@@ -66,20 +60,21 @@ bool Instrument::writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOn
 	if (type == OutputType::MIDI_OUT) {
 		char const* slotXMLTag = getSlotXMLTag();
 		if (((MIDIInstrument*)this)->sendsToMPE()) {
-			writer.writeAttribute(
-			    slotXMLTag, (((NonAudioInstrument*)this)->channel == MIDI_CHANNEL_MPE_LOWER_ZONE) ? "lower" : "upper");
+			writer.writeAttribute(slotXMLTag, (((NonAudioInstrument*)this)->getChannel() == MIDI_CHANNEL_MPE_LOWER_ZONE)
+			                                      ? "lower"
+			                                      : "upper");
 		}
 		else if (((MIDIInstrument*)this)->sendsToInternal()) {
-			switch (((NonAudioInstrument*)this)->channel) {
+			switch (((NonAudioInstrument*)this)->getChannel()) {
 			case MIDI_CHANNEL_TRANSPOSE:
 				writer.writeAttribute(slotXMLTag, "transpose");
 				break;
 			default:
-				writer.writeAttribute(slotXMLTag, ((NonAudioInstrument*)this)->channel);
+				writer.writeAttribute(slotXMLTag, ((NonAudioInstrument*)this)->getChannel());
 			}
 		}
 		else {
-			writer.writeAttribute(slotXMLTag, ((NonAudioInstrument*)this)->channel);
+			writer.writeAttribute(slotXMLTag, ((NonAudioInstrument*)this)->getChannel());
 		}
 		char const* subSlotTag = getSubSlotXMLTag();
 		if (subSlotTag) {
@@ -94,7 +89,7 @@ bool Instrument::writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOn
 		else if (type == OutputType::CV) {
 			char const* slotXMLTag = getSlotXMLTag();
 
-			writer.writeAttribute(slotXMLTag, ((NonAudioInstrument*)this)->channel);
+			writer.writeAttribute(slotXMLTag, ((NonAudioInstrument*)this)->getChannel());
 		}
 		if (!dirPath.isEmpty() && (type == OutputType::SYNTH || type == OutputType::KIT)) {
 			writer.writeAttribute("presetFolder", dirPath.get());
@@ -152,7 +147,7 @@ Clip* Instrument::createNewClipForArrangementRecording(ModelStack* modelStack) {
 	// Allocate memory for Clip
 	void* clipMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(InstrumentClip));
 	if (!clipMemory) {
-		return NULL;
+		return nullptr;
 	}
 
 	ParamManager newParamManager;
@@ -166,7 +161,7 @@ Clip* Instrument::createNewClipForArrangementRecording(ModelStack* modelStack) {
 
 		if (error != Error::NONE) {
 			delugeDealloc(clipMemory);
-			return NULL;
+			return nullptr;
 		}
 	}
 	else if (type == OutputType::CV) {
@@ -190,10 +185,10 @@ Clip* Instrument::createNewClipForArrangementRecording(ModelStack* modelStack) {
 
 Error Instrument::setupDefaultAudioFileDir() {
 	char const* dirPathChars = dirPath.get();
-	Error error =
-	    audioFileManager.setupAlternateAudioFileDir(&audioFileManager.alternateAudioFileLoadPath, dirPathChars, &name);
-	if (error != Error::NONE) {
-		return error;
+	auto result =
+	    audioFileManager.setupAlternateAudioFileDir(audioFileManager.alternateAudioFileLoadPath, dirPathChars, name);
+	if (!result.has_value()) {
+		return result.error();
 	}
 
 	// TODO: (Kate) Why is OutputType getting converted to ThingType here???

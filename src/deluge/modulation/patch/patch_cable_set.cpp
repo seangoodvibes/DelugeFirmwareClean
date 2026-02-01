@@ -61,7 +61,7 @@ inline void PatchCableSet::freeDestinationMemory(bool destructing) {
 		if (destinations[g]) {
 			delugeDealloc(destinations[g]);
 			if (!destructing) {
-				destinations[g] = NULL;
+				destinations[g] = nullptr;
 			}
 		}
 	}
@@ -70,8 +70,8 @@ inline void PatchCableSet::freeDestinationMemory(bool destructing) {
 PatchCableSet::PatchCableSet(ParamCollectionSummary* summary) : ParamCollection(sizeof(PatchCableSet), summary) {
 	numUsablePatchCables = 0;
 	numPatchCables = 0;
-	destinations[GLOBALITY_LOCAL] = NULL;
-	destinations[GLOBALITY_GLOBAL] = NULL;
+	destinations[GLOBALITY_LOCAL] = nullptr;
+	destinations[GLOBALITY_GLOBAL] = nullptr;
 }
 
 PatchCableSet::~PatchCableSet() {
@@ -112,7 +112,7 @@ Destination* PatchCableSet::getDestinationForParam(int32_t p) {
 
 	// Special case - no Destinations at all
 	if (!destinations[globality]) {
-		return NULL;
+		return nullptr;
 	}
 
 	ParamDescriptor destinationParamDescriptor;
@@ -124,7 +124,7 @@ Destination* PatchCableSet::getDestinationForParam(int32_t p) {
 			return destination;
 		}
 	}
-	return NULL;
+	return nullptr;
 }
 
 const int32_t neutralRangeAdjustmentValue = 536870912;
@@ -146,7 +146,7 @@ void PatchCableSet::setupPatching(ModelStackWithParamCollection const* modelStac
 			// If we'd got the first one successfully, deallocate it again
 			if (g == 1) {
 				delugeDealloc(destinations[0]);
-				destinations[0] = NULL;
+				destinations[0] = nullptr;
 			}
 
 			// And get out
@@ -190,8 +190,8 @@ goAgainWithoutIncrement:
 		if (!ourDescriptor->isJustAParam()) {
 
 			// Find the range-adjust*ed* cable, whose range/depth we're adjusting.
-			int32_t destinationCableIndex =
-			    getPatchCableIndex(ourDescriptor->getBottomLevelSource(), ourDescriptor->getDestination(), NULL, false);
+			int32_t destinationCableIndex = getPatchCableIndex(ourDescriptor->getBottomLevelSource(),
+			                                                   ourDescriptor->getDestination(), nullptr, false);
 
 			// If doesn't exist, make this range-adjust*ing* cable "unusable".
 			if (destinationCableIndex == 255) {
@@ -254,7 +254,7 @@ goAgainWithoutIncrement:
 		// If no Destinations here at all, free memory
 		if (!numDestinations[globality]) {
 			delugeDealloc(destinations[globality]);
-			destinations[globality] = NULL;
+			destinations[globality] = nullptr;
 		}
 
 		// Otherwise...
@@ -437,7 +437,7 @@ claimPatchCable:
 		patchCables[c].initAmount(0);
 		patchCables[c].from = from;
 		patchCables[c].destinationParamDescriptor = destinationParamDescriptor;
-
+		patchCables[c].setDefaultPolarity();
 		// Re-setup the patching, to place this cable where it needs to be
 		if (modelStack) {
 			setupPatching(modelStack);
@@ -692,7 +692,7 @@ AutoParam* PatchCableSet::getParam(ModelStackWithParamCollection const* modelSta
                                    ParamDescriptor destinationParamDescriptor, bool allowCreation) {
 	int32_t index = getPatchCableIndex(s, destinationParamDescriptor, modelStack, allowCreation);
 	if (index == 255) {
-		return NULL;
+		return nullptr;
 	}
 	return &patchCables[index].param;
 }
@@ -749,8 +749,8 @@ void PatchCableSet::beenCloned(bool copyAutomation, int32_t reverseDirectionWith
 	// set these pointers to NULL. But this doesn't always happen.
 
 	Destination* newDestinations[2];
-	newDestinations[GLOBALITY_LOCAL] = NULL;
-	newDestinations[GLOBALITY_GLOBAL] = NULL;
+	newDestinations[GLOBALITY_LOCAL] = nullptr;
+	newDestinations[GLOBALITY_GLOBAL] = nullptr;
 
 	// Allocate new memory - max size we might need
 	for (int32_t g = 0; g < 2; g++) {
@@ -768,7 +768,7 @@ void PatchCableSet::beenCloned(bool copyAutomation, int32_t reverseDirectionWith
 			// If we'd got the first one successfully, deallocate it again
 			if (g == 1) {
 				delugeDealloc(newDestinations[0]);
-				newDestinations[0] = NULL;
+				newDestinations[0] = nullptr;
 			}
 
 			// And get out
@@ -802,20 +802,25 @@ void PatchCableSet::readPatchCablesFromFile(Deserializer& reader, int32_t readAu
 	int32_t rangeAdjustableCableP = 255;
 
 	char const* tagName;
-	while (*(tagName = reader.readNextTagOrAttributeName()) && numPatchCables < kMaxNumPatchCables) {
+	reader.match('[');
+	while (reader.match('{') && *(tagName = reader.readNextTagOrAttributeName())
+	       && numPatchCables < kMaxNumPatchCables) { // box and name.
 		if (!strcmp(tagName, "patchCable")) {
-
+			reader.match('{'); // inner object value.
 			int32_t numCablesAtStartOfThing = numPatchCables;
 
 			PatchSource source = PatchSource::NONE;
 			ParamDescriptor destinationParamDescriptor;
 			destinationParamDescriptor.setToNull();
 			AutoParam tempParam;
-
+			Polarity polarity = Polarity::BIPOLAR;
 			bool rangeAdjustable = false;
 			while (*(tagName = reader.readNextTagOrAttributeName())) {
 				if (!strcmp(tagName, "source")) {
 					source = stringToSource(reader.readTagOrAttributeValue());
+					if (source == PatchSource::AFTERTOUCH) {
+						polarity = Polarity::UNIPOLAR;
+					}
 				}
 				else if (!strcmp(tagName, "destination")) {
 					destinationParamDescriptor.setToHaveParamOnly(params::fileStringToParam(
@@ -827,12 +832,18 @@ void PatchCableSet::readPatchCablesFromFile(Deserializer& reader, int32_t readAu
 				else if (!strcmp(tagName, "rangeAdjustable")) { // Files before V3.2 had this
 					rangeAdjustable = reader.readTagOrAttributeValueInt();
 				}
+				else if (!strcmp(tagName, "polarity")) {
+					polarity = stringToPolarity(reader.readTagOrAttributeValue());
+				}
 				else if (!strcmp(tagName, "depthControlledBy")) {
-					while (*(tagName = reader.readNextTagOrAttributeName())
+					reader.match('[');
+					while (reader.match('{') && *(tagName = reader.readNextTagOrAttributeName())
 					       && numPatchCables < kMaxNumPatchCables - 1) {
 						if (!strcmp(tagName, "patchCable")) {
+							reader.match('{');
 							PatchSource rangeSource = PatchSource::NONE;
 							AutoParam tempRangeParam;
+							Polarity rangePolarity = Polarity::BIPOLAR;
 							while (*(tagName = reader.readNextTagOrAttributeName())) {
 								if (!strcmp(tagName, "source")) {
 									rangeSource = stringToSource(reader.readTagOrAttributeValue());
@@ -840,9 +851,13 @@ void PatchCableSet::readPatchCablesFromFile(Deserializer& reader, int32_t readAu
 								else if (!strcmp(tagName, "amount")) {
 									tempRangeParam.readFromFile(reader, readAutomationUpToPos);
 								}
+								else if (!strcmp(tagName, "polarity")) {
+									rangePolarity = stringToPolarity(reader.readTagOrAttributeValue());
+								}
 								reader.exitTag();
 							}
-
+							reader.match('}'); // leave value
+							reader.match('}'); // leave box.
 							if (rangeSource != PatchSource::NONE && tempRangeParam.containsSomething(0)) {
 								// Ensure no previous patch cable matches this combination
 								for (int32_t c = numCablesAtStartOfThing; c < numPatchCables; c++) {
@@ -854,14 +869,16 @@ void PatchCableSet::readPatchCablesFromFile(Deserializer& reader, int32_t readAu
 								// And write this range-adjusting cable's details
 								patchCables[numPatchCables].from = rangeSource;
 								patchCables[numPatchCables].param.cloneFrom(&tempRangeParam, true);
-
+								patchCables[numPatchCables].polarity = rangePolarity;
 								numPatchCables++;
 							}
-						}
+						} // end of patchcable
 doneWithThisRangeCable:
 						reader.exitTag();
-					}
-				}
+					} // end of inner patchCable array
+
+				} // end of DepthControlledBy kvp handler
+				reader.match(']');
 				reader.exitTag();
 			}
 			if (source != PatchSource::NONE && !destinationParamDescriptor.isNull() && tempParam.containsSomething(0)) {
@@ -901,7 +918,7 @@ doneWithThisRangeCable:
 				patchCables[numPatchCables].from = source;
 				patchCables[numPatchCables].destinationParamDescriptor = destinationParamDescriptor;
 				patchCables[numPatchCables].param.cloneFrom(&tempParam, true);
-
+				patchCables[numPatchCables].polarity = polarity;
 				numPatchCables++;
 			}
 			else {
@@ -913,8 +930,11 @@ abandonThisCable:
 				numPatchCables = numCablesAtStartOfThing;
 			}
 		}
-		reader.exitTag();
+
+		reader.exitTag(nullptr, true); // exit outer patchCable element.
+		reader.match('}');             // leave box.
 	}
+	reader.match(']');
 
 	if (rangeAdjustableCableP != 255) {
 		for (int32_t c = 0; c < numPatchCables; c++) {
@@ -932,7 +952,7 @@ void PatchCableSet::writePatchCablesToFile(Serializer& writer, bool writeAutomat
 	}
 
 	// Patch cables
-	writer.writeOpeningTag("patchCables");
+	writer.writeArrayStart("patchCables");
 	for (int32_t c = 0; c < numPatchCables;
 	     c++) { // I have a feeling this should actually only do up to "numUsablePatchCables"... otherwise we end up
 		        // with like FM-related cables written to file for a subtractive preset... etc.
@@ -940,15 +960,17 @@ void PatchCableSet::writePatchCablesToFile(Serializer& writer, bool writeAutomat
 			continue; // If it's a depth-controlling cable, we'll deal with that separately, below.
 		}
 
-		writer.writeOpeningTagBeginning("patchCable");
+		writer.writeOpeningTagBeginning("patchCable", true);
 		writer.writeAttribute("source", sourceToString(patchCables[c].from));
 		writer.writeAttribute("destination",
 		                      params::paramNameForFile(params::Kind::UNPATCHED_SOUND,
 		                                               patchCables[c].destinationParamDescriptor.getJustTheParam()));
-
+		writer.writeAttribute("polarity", polarityToString(patchCables[c].polarity).data());
+		writer.insertCommaIfNeeded();
 		writer.write("\n");
 		writer.printIndents();
-		writer.write("amount=\"");
+		writer.writeTagNameAndSeperator("amount");
+		writer.write("\"");
 		patchCables[c].param.writeToFile(writer, writeAutomation);
 		writer.write("\"");
 
@@ -961,30 +983,32 @@ void PatchCableSet::writePatchCablesToFile(Serializer& writer, bool writeAutomat
 				if (!anyDepthControllingCablesFound) {
 					anyDepthControllingCablesFound = true;
 					writer.writeOpeningTagEnd();
-					writer.writeOpeningTag("depthControlledBy");
+					writer.writeArrayStart("depthControlledBy");
 				}
 
-				writer.writeOpeningTagBeginning("patchCable");
+				writer.writeOpeningTagBeginning("patchCable", true);
 				writer.writeAttribute("source", sourceToString(patchCables[d].from));
-
+				writer.writeAttribute("polarity", polarityToString(patchCables[c].polarity).data());
+				writer.insertCommaIfNeeded();
 				writer.write("\n");
 				writer.printIndents();
-				writer.write("amount=\"");
+				writer.writeTagNameAndSeperator("amount");
+				writer.write("\"");
 				patchCables[d].param.writeToFile(writer, writeAutomation);
 				writer.write("\"");
-				writer.closeTag();
+				writer.closeTag(true);
 			}
 		}
 
 		if (anyDepthControllingCablesFound) {
-			writer.writeClosingTag("depthControlledBy");
-			writer.writeClosingTag("patchCable");
+			writer.writeArrayEnding("depthControlledBy");
+			writer.writeClosingTag("patchCable", true, true);
 		}
 		else {
-			writer.closeTag();
+			writer.closeTag(true);
 		}
 	}
-	writer.writeClosingTag("patchCables");
+	writer.writeArrayEnding("patchCables");
 }
 
 int32_t PatchCableSet::getParamId(ParamDescriptor destinationParamDescriptor, PatchSource s) {
@@ -1146,23 +1170,23 @@ void PatchCableSet::notifyPingpongOccurred(ModelStackWithParamCollection* modelS
 }
 
 void PatchCableSet::grabVelocityToLevelFromMIDIInput(LearnedMIDI* midiInput) {
-	if (midiInput->containsSomething() && midiInput->device) {
-		MIDIDevice* device = midiInput->device;
-		if (device->hasDefaultVelocityToLevelSet()) {
+	if (midiInput->containsSomething() && midiInput->cable) {
+		MIDICable* cable = midiInput->cable;
+		if (cable->hasDefaultVelocityToLevelSet()) {
 
-			grabVelocityToLevelFromMIDIDeviceDefinitely(device);
+			grabVelocityToLevelFromMIDICable(*cable);
 		}
 	}
 }
 
-void PatchCableSet::grabVelocityToLevelFromMIDIDeviceDefinitely(MIDIDevice* device) {
+void PatchCableSet::grabVelocityToLevelFromMIDICable(MIDICable& cable) {
 
 	PatchCable* patchCable = getPatchCableFromVelocityToLevel();
 	if (!patchCable) {
 		return;
 	}
 
-	patchCable->param.setCurrentValueBasicForSetup(device->defaultVelocityToLevel);
+	patchCable->param.setCurrentValueBasicForSetup(cable.defaultVelocityToLevel);
 }
 
 PatchCable* PatchCableSet::getPatchCableFromVelocityToLevel() {
@@ -1170,10 +1194,10 @@ PatchCable* PatchCableSet::getPatchCableFromVelocityToLevel() {
 	paramDescriptor.setToHaveParamOnly(params::LOCAL_VOLUME);
 
 	int32_t i = getPatchCableIndex(
-	    PatchSource::VELOCITY, paramDescriptor, NULL,
+	    PatchSource::VELOCITY, paramDescriptor, nullptr,
 	    true); // Uh... ok this could create a cable but won't setupPatching() for it... was that intentional?
 	if (i == 255) {
-		return NULL;
+		return nullptr;
 	}
 	return &patchCables[i];
 }

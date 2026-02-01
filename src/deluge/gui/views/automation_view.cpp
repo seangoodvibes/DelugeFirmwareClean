@@ -29,6 +29,7 @@
 #include "gui/ui/load/load_instrument_preset_ui.h"
 #include "gui/ui/menus.h"
 #include "gui/ui/rename/rename_drum_ui.h"
+#include "gui/ui/rename/rename_midi_cc_ui.h"
 #include "gui/ui/sample_marker_editor.h"
 #include "gui/ui/sound_editor.h"
 #include "gui/ui/ui.h"
@@ -39,6 +40,7 @@
 #include "gui/views/session_view.h"
 #include "gui/views/timeline_view.h"
 #include "gui/views/view.h"
+#include "hid/button.h"
 #include "hid/buttons.h"
 #include "hid/display/display.h"
 #include "hid/encoders.h"
@@ -88,6 +90,7 @@
 #include "storage/multi_range/multi_range.h"
 #include "storage/storage_manager.h"
 #include "util/cfunctions.h"
+#include "util/comparison.h"
 #include "util/functions.h"
 #include <new>
 #include <string.h>
@@ -118,8 +121,8 @@ const uint32_t mutePadActionUIModes[] = {UI_MODE_NOTES_PRESSED, UI_MODE_AUDITION
 
 const uint32_t verticalScrollUIModes[] = {UI_MODE_NOTES_PRESSED, UI_MODE_AUDITIONING, UI_MODE_RECORD_COUNT_IN, 0};
 
-constexpr int32_t kNumNonGlobalParamsForAutomation = 60;
-constexpr int32_t kNumGlobalParamsForAutomation = 26;
+constexpr int32_t kNumNonGlobalParamsForAutomation = 83;
+constexpr int32_t kNumGlobalParamsForAutomation = 39;
 constexpr int32_t kParamNodeWidth = 3;
 
 // synth and kit rows FX - sorted in the order that Parameters are scrolled through on the display
@@ -158,8 +161,8 @@ const std::array<std::pair<params::Kind, ParamType>, kNumNonGlobalParamsForAutom
     {params::Kind::PATCHED, params::LOCAL_OSC_A_PITCH_ADJUST},
     {params::Kind::PATCHED, params::LOCAL_OSC_A_PHASE_WIDTH},
     {params::Kind::PATCHED, params::LOCAL_CARRIER_0_FEEDBACK},
-    // OSC 2 Volume, Pitch, Pulse Width, Carrier Feedback, Wave Index
     {params::Kind::PATCHED, params::LOCAL_OSC_A_WAVE_INDEX},
+    // OSC 2 Volume, Pitch, Pulse Width, Carrier Feedback, Wave Index
     {params::Kind::PATCHED, params::LOCAL_OSC_B_VOLUME},
     {params::Kind::PATCHED, params::LOCAL_OSC_B_PITCH_ADJUST},
     {params::Kind::PATCHED, params::LOCAL_OSC_B_PHASE_WIDTH},
@@ -183,22 +186,47 @@ const std::array<std::pair<params::Kind, ParamType>, kNumNonGlobalParamsForAutom
     {params::Kind::PATCHED, params::LOCAL_ENV_1_DECAY},
     {params::Kind::PATCHED, params::LOCAL_ENV_1_SUSTAIN},
     {params::Kind::PATCHED, params::LOCAL_ENV_1_RELEASE},
-    // LFO 1 Freq
-    {params::Kind::PATCHED, params::GLOBAL_LFO_FREQ},
-    // LFO 2 Freq
-    {params::Kind::PATCHED, params::LOCAL_LFO_LOCAL_FREQ},
+    // Env 3 ADSR
+    {params::Kind::PATCHED, params::LOCAL_ENV_2_ATTACK},
+    {params::Kind::PATCHED, params::LOCAL_ENV_2_DECAY},
+    {params::Kind::PATCHED, params::LOCAL_ENV_2_SUSTAIN},
+    {params::Kind::PATCHED, params::LOCAL_ENV_2_RELEASE},
+    // Env 4 ADSR
+    {params::Kind::PATCHED, params::LOCAL_ENV_3_ATTACK},
+    {params::Kind::PATCHED, params::LOCAL_ENV_3_DECAY},
+    {params::Kind::PATCHED, params::LOCAL_ENV_3_SUSTAIN},
+    {params::Kind::PATCHED, params::LOCAL_ENV_3_RELEASE},
+    // LFO 1
+    {params::Kind::PATCHED, params::GLOBAL_LFO_FREQ_1},
+    // LFO 2
+    {params::Kind::PATCHED, params::LOCAL_LFO_LOCAL_FREQ_1},
+    // LFO 3
+    {params::Kind::PATCHED, params::GLOBAL_LFO_FREQ_2},
+    // LFO 4
+    {params::Kind::PATCHED, params::LOCAL_LFO_LOCAL_FREQ_2},
     // Mod FX Offset, Feedback, Depth, Rate
     {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_MOD_FX_OFFSET},
     {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_MOD_FX_FEEDBACK},
     {params::Kind::PATCHED, params::GLOBAL_MOD_FX_DEPTH},
     {params::Kind::PATCHED, params::GLOBAL_MOD_FX_RATE},
-    // Arp Rate, Gate, Ratchet Prob, Ratchet Amount, Sequence Length, Rhythm
+    // Arp Rate, Gate, Rhythm, Chord Polyphony, Sequence Length, Ratchet Amount, Note Prob, Bass Prob, Chord Prob,
+    // Ratchet Prob, Spread Gate, Spread Octave, Spread Velocity
     {params::Kind::PATCHED, params::GLOBAL_ARP_RATE},
     {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_GATE},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_RATCHET_PROBABILITY},
+    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_SPREAD_GATE},
+    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_SPREAD_OCTAVE},
+    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_SPREAD_VELOCITY},
     {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_RATCHET_AMOUNT},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_SEQUENCE_LENGTH},
+    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_RATCHET_PROBABILITY},
+    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_CHORD_POLYPHONY},
+    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_CHORD_PROBABILITY},
+    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_NOTE_PROBABILITY},
+    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_BASS_PROBABILITY},
+    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_SWAP_PROBABILITY},
+    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_GLIDE_PROBABILITY},
+    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_REVERSE_PROBABILITY},
     {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_RHYTHM},
+    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_SEQUENCE_LENGTH},
     // Noise
     {params::Kind::PATCHED, params::LOCAL_NOISE_VOLUME},
     // Portamento
@@ -207,6 +235,12 @@ const std::array<std::pair<params::Kind, ParamType>, kNumNonGlobalParamsForAutom
     {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_STUTTER_RATE},
     // Compressor Threshold
     {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_COMPRESSOR_THRESHOLD},
+    // Mono Expression: X - Pitch Bend
+    {params::Kind::EXPRESSION, Expression::X_PITCH_BEND},
+    // Mono Expression: Y - Mod Wheel
+    {params::Kind::EXPRESSION, Expression::Y_SLIDE_TIMBRE},
+    // Mono Expression: Z - Channel Pressure
+    {params::Kind::EXPRESSION, Expression::Z_PRESSURE},
 }};
 
 // global FX - sorted in the order that Parameters are scrolled through on the display
@@ -250,6 +284,21 @@ const std::array<std::pair<params::Kind, ParamType>, kNumGlobalParamsForAutomati
     {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_STUTTER_RATE},
     // Compressor Threshold
     {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_COMPRESSOR_THRESHOLD},
+    // Arp Rate, Gate, Rhythm, Chord Polyphony, Sequence Length, Ratchet Amount, Note Prob, Bass Prob, Chord Prob,
+    // Ratchet Prob, Spread Gate, Spread Octave, Spread Velocity
+    {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_ARP_RATE},
+    {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_ARP_GATE},
+    {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_ARP_SPREAD_GATE},
+    {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_SPREAD_VELOCITY},
+    {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_ARP_RATCHET_AMOUNT},
+    {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_ARP_RATCHET_PROBABILITY},
+    {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_NOTE_PROBABILITY},
+    {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_ARP_BASS_PROBABILITY},
+    {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_ARP_SWAP_PROBABILITY},
+    {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_ARP_GLIDE_PROBABILITY},
+    {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_REVERSE_PROBABILITY},
+    {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_ARP_RHYTHM},
+    {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_ARP_SEQUENCE_LENGTH},
 }};
 
 // VU meter style colours for the automation editor
@@ -321,7 +370,7 @@ constexpr uint8_t kPadSelectionShortcutY = 7;
 constexpr uint8_t kVelocityShortcutX = 15;
 constexpr uint8_t kVelocityShortcutY = 1;
 
-AutomationView automationView{};
+PLACE_SDRAM_BSS AutomationView automationView{};
 
 AutomationView::AutomationView() {
 
@@ -359,8 +408,6 @@ AutomationView::AutomationView() {
 	rightPadSelectedX = kNoSelection;
 	rightPadSelectedY = kNoSelection;
 	lastPadSelectedKnobPos = kNoSelection;
-	numNotesSelected = 0;
-	selectedPadPressed = 0;
 	playbackStopped = false;
 	onArrangerView = false;
 	onMenuView = false;
@@ -370,8 +417,6 @@ AutomationView::AutomationView() {
 	midiCCShortcutsLoaded = false;
 
 	automationParamType = AutomationParamType::PER_SOUND;
-	noteRowBlinking = false;
-	noteRowFlashOn = false;
 
 	probabilityChanged = false;
 	timeSelectKnobLastReleased = 0;
@@ -380,7 +425,23 @@ AutomationView::AutomationView() {
 void AutomationView::initMIDICCShortcutsForAutomation() {
 	for (int x = 0; x < kDisplayWidth; x++) {
 		for (int y = 0; y < kDisplayHeight; y++) {
-			int32_t ccNumber = midiFollow.paramToCC[x][y];
+			uint8_t ccNumber = MIDI_CC_NONE;
+			uint32_t paramId = patchedParamShortcuts[x][y];
+			if (paramId != kNoParamID) {
+				ccNumber = midiFollow.soundParamToCC[paramId];
+				if (ccNumber == MIDI_CC_NONE) {
+					ccNumber = midiFollow.globalParamToCC[paramId];
+				}
+			}
+			if (ccNumber == MIDI_CC_NONE) {
+				paramId = unpatchedNonGlobalParamShortcuts[x][y];
+				if (paramId != kNoParamID) {
+					ccNumber = midiFollow.soundParamToCC[paramId + params::UNPATCHED_START];
+					if (ccNumber == MIDI_CC_NONE) {
+						ccNumber = midiFollow.globalParamToCC[paramId];
+					}
+				}
+			}
 			if (ccNumber != MIDI_CC_NONE) {
 				midiCCShortcutsForAutomation[x][y] = ccNumber;
 			}
@@ -521,9 +582,9 @@ void AutomationView::focusRegained() {
 		parameterShortcutBlinking = false;
 		interpolationShortcutBlinking = false;
 		padSelectionShortcutBlinking = false;
-		noteRowBlinking = false;
+		instrumentClipView.noteRowBlinking = false;
 		// remove patch cable blink frequencies
-		memset(soundEditor.sourceShortcutBlinkFrequencies, 255, sizeof(soundEditor.sourceShortcutBlinkFrequencies));
+		soundEditor.resetSourceBlinks();
 		// possibly restablish parameter shortcut blinking (if parameter is selected)
 		blinkShortcuts();
 	}
@@ -546,7 +607,8 @@ void AutomationView::openedInBackground() {
 
 	bool renderingToStore = (currentUIMode == UI_MODE_ANIMATION_FADE);
 
-	AudioEngine::routineWithClusterLoading(); // -----------------------------------
+	AudioEngine::routineWithClusterLoading();
+
 	AudioEngine::logAction("AutomationView::beginSession 2");
 
 	if (renderingToStore) {
@@ -610,8 +672,7 @@ AutomationSubType AutomationView::getAutomationSubType() {
 }
 
 // rendering
-bool AutomationView::possiblyRefreshAutomationEditorGrid(Clip* clip, deluge::modulation::params::Kind paramKind,
-                                                         int32_t paramID) {
+bool AutomationView::possiblyRefreshAutomationEditorGrid(Clip* clip, params::Kind paramKind, int32_t paramID) {
 	bool doRefreshGrid = false;
 	if (clip && !automationView.onArrangerView) {
 		if ((clip->lastSelectedParamID == paramID) && (clip->lastSelectedParamKind == paramKind)) {
@@ -765,7 +826,8 @@ void AutomationView::renderAutomationOverview(ModelStackWithTimelineCounter* mod
                                               OutputType outputType, RGB image[][kDisplayWidth + kSideBarWidth],
                                               uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], int32_t xDisplay,
                                               bool isMIDICVDrum) {
-
+	bool singleSoundDrum = (outputType == OutputType::KIT && !getAffectEntire()) && !isMIDICVDrum;
+	bool affectEntireKit = (outputType == OutputType::KIT && getAffectEntire());
 	for (int32_t yDisplay = 0; yDisplay < kDisplayHeight; yDisplay++) {
 
 		RGB& pixel = image[yDisplay][xDisplay];
@@ -773,11 +835,7 @@ void AutomationView::renderAutomationOverview(ModelStackWithTimelineCounter* mod
 		if (!isMIDICVDrum) {
 			ModelStackWithAutoParam* modelStackWithParam = nullptr;
 
-			if (!onArrangerView
-			    && ((outputType == OutputType::SYNTH || (outputType == OutputType::KIT && !getAffectEntire()))
-			        && ((patchedParamShortcuts[xDisplay][yDisplay] != kNoParamID)
-			            || (unpatchedNonGlobalParamShortcuts[xDisplay][yDisplay] != kNoParamID)))) {
-
+			if (!onArrangerView && (outputType == OutputType::SYNTH || singleSoundDrum)) {
 				if (patchedParamShortcuts[xDisplay][yDisplay] != kNoParamID) {
 					modelStackWithParam =
 					    getModelStackWithParamForClip(modelStackWithTimelineCounter, clip,
@@ -796,30 +854,67 @@ void AutomationView::renderAutomationOverview(ModelStackWithTimelineCounter* mod
 					    modelStackWithTimelineCounter, clip, unpatchedNonGlobalParamShortcuts[xDisplay][yDisplay],
 					    params::Kind::UNPATCHED_SOUND);
 				}
-			}
 
-			else if ((onArrangerView || (outputType == OutputType::AUDIO)
-			          || (outputType == OutputType::KIT && getAffectEntire()))
-			         && (unpatchedGlobalParamShortcuts[xDisplay][yDisplay] != kNoParamID)) {
-				int32_t paramID = unpatchedGlobalParamShortcuts[xDisplay][yDisplay];
-				if (onArrangerView) {
-					// don't make pitch adjust or sidechain available for automation in arranger
-					if ((paramID == params::UNPATCHED_PITCH_ADJUST) || (paramID == params::UNPATCHED_SIDECHAIN_SHAPE)
-					    || (paramID == params::UNPATCHED_SIDECHAIN_VOLUME)) {
-						pixel = colours::black; // erase pad
-						continue;
+				else if (params::isPatchCableShortcut(xDisplay, yDisplay)) {
+					ParamDescriptor paramDescriptor;
+					params::getPatchCableFromShortcut(xDisplay, yDisplay, &paramDescriptor);
+
+					modelStackWithParam = getModelStackWithParamForClip(
+					    modelStackWithTimelineCounter, clip, paramDescriptor.data, params::Kind::PATCH_CABLE);
+				}
+				// expression params, so sounds or midi/cv, or a single drum
+				else if (params::expressionParamFromShortcut(xDisplay, yDisplay) != kNoParamID) {
+					uint32_t paramID = params::expressionParamFromShortcut(xDisplay, yDisplay);
+					if (paramID != kNoParamID) {
+						modelStackWithParam = getModelStackWithParamForClip(modelStackWithTimelineCounter, clip,
+						                                                    paramID, params::Kind::EXPRESSION);
 					}
-					modelStackWithParam = currentSong->getModelStackWithParam(modelStackWithThreeMainThings, paramID);
-				}
-				else {
-					modelStackWithParam = getModelStackWithParamForClip(modelStackWithTimelineCounter, clip, paramID);
 				}
 			}
 
-			else if (outputType == OutputType::MIDI_OUT
-			         && midiCCShortcutsForAutomation[xDisplay][yDisplay] != kNoParamID) {
-				modelStackWithParam = getModelStackWithParamForClip(modelStackWithTimelineCounter, clip,
-				                                                    midiCCShortcutsForAutomation[xDisplay][yDisplay]);
+			else if ((onArrangerView || (outputType == OutputType::AUDIO) || affectEntireKit)) {
+				int32_t paramID = unpatchedGlobalParamShortcuts[xDisplay][yDisplay];
+				if (paramID != kNoParamID) {
+					if (onArrangerView) {
+						// don't make pitch adjust or sidechain available for automation in arranger
+						if ((paramID == params::UNPATCHED_PITCH_ADJUST)
+						    || (paramID == params::UNPATCHED_SIDECHAIN_SHAPE)
+						    || (paramID == params::UNPATCHED_SIDECHAIN_VOLUME)
+						    || (paramID >= params::UNPATCHED_FIRST_ARP_PARAM
+						        && paramID <= params::UNPATCHED_LAST_ARP_PARAM)
+						    || (paramID == params::UNPATCHED_ARP_RATE)) {
+							pixel = colours::black; // erase pad
+							continue;
+						}
+						modelStackWithParam =
+						    currentSong->getModelStackWithParam(modelStackWithThreeMainThings, paramID);
+					}
+					else {
+						if (outputType == OutputType::AUDIO
+						    && ((paramID >= params::UNPATCHED_FIRST_ARP_PARAM
+						         && paramID <= params::UNPATCHED_LAST_ARP_PARAM)
+						        || paramID == params::UNPATCHED_ARP_RATE)) {
+							pixel = colours::black; // erase pad
+							continue;
+						}
+						modelStackWithParam =
+						    getModelStackWithParamForClip(modelStackWithTimelineCounter, clip, paramID);
+					}
+				}
+			}
+
+			else if (outputType == OutputType::MIDI_OUT) {
+				if (midiCCShortcutsForAutomation[xDisplay][yDisplay] != kNoParamID) {
+					modelStackWithParam = getModelStackWithParamForClip(
+					    modelStackWithTimelineCounter, clip, midiCCShortcutsForAutomation[xDisplay][yDisplay]);
+				}
+			}
+			else if (outputType == OutputType::CV) {
+				uint32_t paramID = params::expressionParamFromShortcut(xDisplay, yDisplay);
+				if (paramID != kNoParamID) {
+					modelStackWithParam = getModelStackWithParamForClip(modelStackWithTimelineCounter, clip, paramID,
+					                                                    params::Kind::EXPRESSION);
+				}
 			}
 
 			if (modelStackWithParam && modelStackWithParam->autoParam) {
@@ -1083,16 +1178,6 @@ void AutomationView::renderNoteSquare(RGB image[][kDisplayWidth + kSideBarWidth]
 			pixel = colours::black; // erase pad
 		}
 	}
-	// pad selection mode, render cursor
-	if (padSelectionOn && ((xDisplay == leftPadSelectedX) || (xDisplay == rightPadSelectedX))) {
-		if (doRender) {
-			pixel = velocityRowBlurColour[yDisplay];
-		}
-		else {
-			pixel = colours::grey;
-		}
-		occupancyMask[yDisplay][xDisplay] = 64;
-	}
 }
 
 // occupancyMask now optional
@@ -1101,7 +1186,7 @@ void AutomationView::renderUndefinedArea(int32_t xScroll, uint32_t xZoom, int32_
                                          uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], int32_t imageWidth,
                                          TimelineView* timelineView, bool tripletsOnHere, int32_t xDisplay) {
 	// If the visible pane extends beyond the end of the Clip, draw it as grey
-	int32_t greyStart = timelineView->getSquareFromPos(lengthToDisplay - 1, NULL, xScroll, xZoom) + 1;
+	int32_t greyStart = timelineView->getSquareFromPos(lengthToDisplay - 1, nullptr, xScroll, xZoom) + 1;
 
 	if (greyStart < 0) {
 		greyStart = 0; // This actually happened in a song of Marek's, due to another bug, but best to check
@@ -1498,10 +1583,10 @@ void AutomationView::renderAutomationEditorDisplay7SEG(Clip* clip, OutputType ou
 		// before the value is displayed
 		// otherwise if there's no automation, just scroll the parameter name
 		if (padSelected || (playbackStarted && isAutomated)) {
-			display->displayPopup(parameterName.c_str());
+			display->displayPopup(parameterName.c_str(), 3, true, isAutomated ? 3 : 255);
 		}
 		else {
-			display->setScrollingText(parameterName.c_str());
+			display->setScrollingText(parameterName.c_str(), 0, 600, -1, isAutomated ? 3 : 255);
 		}
 	}
 }
@@ -1553,8 +1638,7 @@ void AutomationView::renderNoteEditorDisplay7SEG(InstrumentClip* clip, OutputTyp
 
 // get's the name of the Parameter being edited so it can be displayed on the screen
 void AutomationView::getAutomationParameterName(Clip* clip, OutputType outputType, StringBuf& parameterName) {
-	if (onArrangerView || outputType == OutputType::SYNTH || outputType == OutputType::KIT
-	    || outputType == OutputType::AUDIO) {
+	if (onArrangerView || outputType != OutputType::MIDI_OUT) {
 		params::Kind lastSelectedParamKind = params::Kind::NONE;
 		int32_t lastSelectedParamID = kNoSelection;
 		PatchSource lastSelectedPatchSource = PatchSource::NONE;
@@ -1575,12 +1659,8 @@ void AutomationView::getAutomationParameterName(Clip* clip, OutputType outputTyp
 				source2 = paramDescriptor.getTopLevelSource();
 			}
 
-			if (source2 == PatchSource::NONE) {
-				parameterName.append(getSourceDisplayNameForOLED(lastSelectedPatchSource));
-			}
-			else {
-				parameterName.append(sourceToStringShort(lastSelectedPatchSource));
-			}
+			parameterName.append(sourceToStringShort(lastSelectedPatchSource));
+
 			if (display->haveOLED()) {
 				parameterName.append(" -> ");
 			}
@@ -1593,13 +1673,13 @@ void AutomationView::getAutomationParameterName(Clip* clip, OutputType outputTyp
 				parameterName.append(display->haveOLED() ? " -> " : " - ");
 			}
 
-			parameterName.append(modulation::params::getPatchedParamShortName(lastSelectedParamID));
+			parameterName.append(params::getPatchedParamShortName(lastSelectedParamID));
 		}
 		else {
 			parameterName.append(getParamDisplayName(lastSelectedParamKind, lastSelectedParamID));
 		}
 	}
-	else if (outputType == OutputType::MIDI_OUT) {
+	else {
 		if (clip->lastSelectedParamID == CC_NUMBER_NONE) {
 			parameterName.append(deluge::l10n::get(deluge::l10n::String::STRING_FOR_NO_PARAM));
 		}
@@ -1613,13 +1693,33 @@ void AutomationView::getAutomationParameterName(Clip* clip, OutputType outputTyp
 			parameterName.append(deluge::l10n::get(deluge::l10n::String::STRING_FOR_MOD_WHEEL));
 		}
 		else {
-			parameterName.append("CC");
-			if (display->haveOLED()) {
-				parameterName.append(' ');
-				parameterName.appendInt(clip->lastSelectedParamID);
+			MIDIInstrument* midiInstrument = (MIDIInstrument*)clip->output;
+			bool appendedName = false;
+
+			if (clip->lastSelectedParamID >= 0 && clip->lastSelectedParamID < kNumRealCCNumbers) {
+				std::string_view name = midiInstrument->getNameFromCC(clip->lastSelectedParamID);
+				// if we have a name for this midi cc set by the user, display that instead of the cc number
+				if (!name.empty()) {
+					parameterName.append(name.data());
+					appendedName = true;
+				}
 			}
-			else {
-				parameterName.appendInt(clip->lastSelectedParamID, 3);
+
+			// if we don't have a midi cc name set, draw CC number instead
+			if (!appendedName) {
+				if (display->haveOLED()) {
+					parameterName.append("CC ");
+					parameterName.appendInt(clip->lastSelectedParamID);
+				}
+				else {
+					if (clip->lastSelectedParamID < 100) {
+						parameterName.append("CC");
+					}
+					else {
+						parameterName.append("C");
+					}
+					parameterName.appendInt(clip->lastSelectedParamID);
+				}
 			}
 		}
 	}
@@ -1710,9 +1810,7 @@ ActionResult AutomationView::buttonAction(hid::Button b, bool on, bool inCardRou
 
 	// Scale mode button
 	if (b == SCALE_MODE) {
-		if (handleScaleButtonAction((InstrumentClip*)clip, outputType, on)) {
-			return ActionResult::DEALT_WITH;
-		}
+		return instrumentClipView.handleScaleButtonAction(on, inCardRoutine);
 	}
 
 	// Song view button
@@ -1842,35 +1940,6 @@ passToOthers:
 	}
 
 	return ActionResult::DEALT_WITH;
-}
-
-// called by button action if b == SCALE_MODE
-bool AutomationView::handleScaleButtonAction(InstrumentClip* instrumentClip, OutputType outputType, bool on) {
-	// Kits can't do scales!
-	if (outputType == OutputType::KIT) {
-		if (on) {
-			indicator_leds::indicateAlertOnLed(IndicatorLED::KIT);
-		}
-		return true;
-	}
-
-	actionLogger.deleteAllLogs(); // Can't undo past this!
-
-	if (on && currentUIMode == UI_MODE_NONE) {
-		// If user holding shift and we're already in scale mode, cycle through available scales
-		if (Buttons::isShiftButtonPressed() && instrumentClip->inScaleMode) {
-			cycleThroughScales();
-			instrumentClipView.recalculateColours();
-			uiNeedsRendering(this);
-		}
-		else if (instrumentClip->inScaleMode) {
-			exitScaleMode();
-		}
-		else {
-			enterScaleMode();
-		}
-	}
-	return false;
 }
 
 // called by button action if b == SESSION_VIEW
@@ -2049,10 +2118,45 @@ void AutomationView::handleCVButtonAction(OutputType outputType, bool on) {
 		instrumentClipView.changeOutputType(OutputType::CV);
 	}
 }
-
 // called by button action if b == X_ENC
 bool AutomationView::handleHorizontalEncoderButtonAction(bool on, bool isAudioClip) {
-	if (onArrangerView) {
+	// copy / paste automation (same shortcut used for notes)
+	if (Buttons::isButtonPressed(deluge::hid::button::LEARN)) {
+		if (inAutomationEditor()) {
+			Clip* clip = getCurrentClip();
+			OutputType outputType = clip->output->type;
+
+			char modelStackMemory[MODEL_STACK_MAX_SIZE];
+			ModelStackWithTimelineCounter* modelStackWithTimelineCounter = nullptr;
+			ModelStackWithThreeMainThings* modelStackWithThreeMainThings = nullptr;
+			ModelStackWithAutoParam* modelStackWithParam = nullptr;
+
+			if (onArrangerView) {
+				modelStackWithThreeMainThings = currentSong->setupModelStackWithSongAsTimelineCounter(modelStackMemory);
+				modelStackWithParam = currentSong->getModelStackWithParam(modelStackWithThreeMainThings,
+				                                                          currentSong->lastSelectedParamID);
+			}
+			else {
+				modelStackWithTimelineCounter = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
+				modelStackWithParam = getModelStackWithParamForClip(modelStackWithTimelineCounter, clip);
+			}
+			int32_t effectiveLength = getEffectiveLength(modelStackWithTimelineCounter);
+
+			int32_t xScroll = currentSong->xScroll[navSysId];
+			int32_t xZoom = currentSong->xZoom[navSysId];
+
+			if (Buttons::isShiftButtonPressed()) {
+				// paste within Automation Editor
+				pasteAutomation(modelStackWithParam, clip, effectiveLength, xScroll, xZoom);
+			}
+			else {
+				// copy within Automation Editor
+				copyAutomation(modelStackWithParam, clip, xScroll, xZoom);
+			}
+		}
+		return false;
+	}
+	else if (onArrangerView) {
 		return true;
 	}
 	else if (isAudioClip) {
@@ -2182,12 +2286,7 @@ bool AutomationView::handleBackAndHorizontalEncoderButtonComboAction(Clip* clip,
 // handle by button action if b == Y_ENC
 void AutomationView::handleVerticalEncoderButtonAction(bool on) {
 	if (on) {
-		if (currentUIMode == UI_MODE_NONE && !Buttons::isShiftButtonPressed()) {
-			if (onArrangerView || getCurrentInstrumentClip()->isScaleModeClip()) {
-				currentSong->displayCurrentRootNoteAndScaleName();
-			}
-		}
-		else if (inNoteEditor()) {
+		if (inNoteEditor()) {
 			if (isUIModeActiveExclusively(UI_MODE_NOTES_PRESSED)) {
 				// Just pop up number - don't do anything
 				instrumentClipView.editNoteRepeat(0);
@@ -2231,54 +2330,6 @@ void AutomationView::handleSelectEncoderButtonAction(bool on) {
 	}
 }
 
-// simplified version of the InstrumentClipView::enterScaleMode function. No need to render any
-// animation. not used with Audio Clip Automation View or Arranger Automation View
-void AutomationView::enterScaleMode(uint8_t yDisplay) {
-
-	char modelStackMemory[MODEL_STACK_MAX_SIZE];
-	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
-	InstrumentClip* clip = (InstrumentClip*)modelStack->getTimelineCounter();
-
-	if (clip->output->type == OutputType::MIDI_OUT
-	    && MIDITranspose::controlMethod == MIDITransposeControlMethod::CHROMATIC
-	    && ((NonAudioInstrument*)clip->output)->channel == MIDI_CHANNEL_TRANSPOSE) {
-		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_CANT_ENTER_SCALE));
-		return;
-	}
-
-	int32_t newRootNote;
-	if (yDisplay == 255) {
-		newRootNote = 2147483647;
-	}
-	else {
-		newRootNote = clip->getYNoteFromYDisplay(yDisplay, currentSong);
-	}
-
-	int32_t newScroll = instrumentClipView.setupForEnteringScaleMode(newRootNote, yDisplay);
-
-	clip->yScroll = newScroll;
-
-	displayCurrentScaleName();
-
-	// And tidy up
-	setLedStates();
-}
-
-// simplified version of the InstrumentClipView::enterScaleMode function. No need to render any
-// animation. not used with Audio Clip Automation View or Arranger Automation View
-void AutomationView::exitScaleMode() {
-	int32_t scrollAdjust = instrumentClipView.setupForExitingScaleMode();
-
-	char modelStackMemory[MODEL_STACK_MAX_SIZE];
-	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
-	InstrumentClip* clip = (InstrumentClip*)modelStack->getTimelineCounter();
-
-	clip->yScroll += scrollAdjust;
-
-	instrumentClipView.recalculateColours();
-	setLedStates();
-}
-
 // pad action
 // handles shortcut pad action for automation (e.g. when you press shift + pad on the grid)
 // everything else is pretty much the same as instrument clip view
@@ -2302,6 +2353,17 @@ ActionResult AutomationView::padAction(int32_t x, int32_t y, int32_t velocity) {
 
 	Output* output = clip->output;
 	OutputType outputType = output->type;
+
+	// if we're in a midi clip, with a midi cc selected and we press the name shortcut
+	// while holding shift, then enter the rename midi cc UI
+	if (outputType == OutputType::MIDI_OUT) {
+		if (Buttons::isShiftButtonPressed() && x == 11 && y == 5) {
+			if (!onAutomationOverview()) {
+				openUI(&renameMidiCCUI);
+				return ActionResult::DEALT_WITH;
+			}
+		}
+	}
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStackWithTimelineCounter = nullptr;
@@ -2417,21 +2479,16 @@ bool AutomationView::shortcutPadAction(ModelStackWithAutoParam* modelStackWithPa
 		if (Buttons::isShiftButtonPressed()
 		    || (isUIModeActive(UI_MODE_AUDITIONING) && !FlashStorage::automationDisableAuditionPadShortcuts)) {
 
-			// toggle interpolation on / off
-			// not relevant for note editor because interpolation doesn't apply to note params
-			if (!inNoteEditor() && (x == kInterpolationShortcutX && y == kInterpolationShortcutY)) {
-				return toggleAutomationInterpolation();
-			}
-			// toggle pad selection on / off
-			else if (!onAutomationOverview()) {
-				if (x == kPadSelectionShortcutX && y == kPadSelectionShortcutY) {
-					//	if (automationParamType == AutomationParamType::NOTE_VELOCITY) {
-					//		return toggleVelocityPadSelectionMode(squareInfo);
-					//	}
-					//	else {
-					if (inAutomationEditor()) {
-						return toggleAutomationPadSelectionMode(modelStackWithParam, effectiveLength, xScroll, xZoom);
-					}
+			if (!inNoteEditor()) {
+				// toggle interpolation on / off
+				// not relevant for note editor because interpolation doesn't apply to note params
+				if ((x == kInterpolationShortcutX && y == kInterpolationShortcutY)) {
+					return toggleAutomationInterpolation();
+				}
+				// toggle pad selection on / off
+				// not relevant for note editor because pad selection mode was deemed unnecessary
+				else if (inAutomationEditor() && (x == kPadSelectionShortcutX && y == kPadSelectionShortcutY)) {
+					return toggleAutomationPadSelectionMode(modelStackWithParam, effectiveLength, xScroll, xZoom);
 				}
 			}
 
@@ -2477,40 +2534,6 @@ bool AutomationView::toggleAutomationInterpolation() {
 
 		display->displayPopup(l10n::get(l10n::String::STRING_FOR_INTERPOLATION_ENABLED));
 	}
-	return true;
-}
-
-/// toggle velocity pad selection mode on / off
-bool AutomationView::toggleVelocityPadSelectionMode(SquareInfo& squareInfo) {
-	// enter/exit pad selection mode
-	if (padSelectionOn) {
-		display->displayPopup(l10n::get(l10n::String::STRING_FOR_PAD_SELECTION_OFF));
-
-		initPadSelection();
-	}
-	else {
-		display->displayPopup(l10n::get(l10n::String::STRING_FOR_PAD_SELECTION_ON));
-
-		padSelectionOn = true;
-		blinkPadSelectionShortcut();
-
-		// display only left cursor
-		leftPadSelectedX = 0;
-		rightPadSelectedX = kNoSelection;
-		numNotesSelected = squareInfo.numNotes;
-
-		// when entering velocity pad selection mode, record note selection
-		// but don't record pad press yet if there are no notes in this square
-		// because recording a pad press for an empty square creates a note, and we don't want that yet
-		// (we'll do that when we try to adjust square velocity)
-		if (numNotesSelected != 0) {
-			// select note if there are notes in this square
-			recordNoteEditPadAction(leftPadSelectedX, 1);
-			instrumentClipView.dontDeleteNotesOnDepress();
-		}
-	}
-	uiNeedsRendering(this);
-	renderDisplay();
 	return true;
 }
 
@@ -2579,7 +2602,8 @@ void AutomationView::handleParameterSelection(Clip* clip, Output* output, Output
 	             || (outputType == OutputType::KIT && !getAffectEntire() && ((Kit*)output)->selectedDrum
 	                 && ((Kit*)output)->selectedDrum->type == DrumType::SOUND))
 	         && ((patchedParamShortcuts[xDisplay][yDisplay] != kNoParamID)
-	             || (unpatchedNonGlobalParamShortcuts[xDisplay][yDisplay] != kNoParamID))) {
+	             || (unpatchedNonGlobalParamShortcuts[xDisplay][yDisplay] != kNoParamID)
+	             || params::isPatchCableShortcut(xDisplay, yDisplay))) {
 		// don't allow automation of portamento in kit's
 		if ((outputType == OutputType::KIT)
 		    && (unpatchedNonGlobalParamShortcuts[xDisplay][yDisplay] == params::UNPATCHED_PORTAMENTO)) {
@@ -2592,13 +2616,21 @@ void AutomationView::handleParameterSelection(Clip* clip, Output* output, Output
 			clip->lastSelectedParamKind = params::Kind::PATCHED;
 			clip->lastSelectedParamID = patchedParamShortcuts[xDisplay][yDisplay];
 		}
-
 		else if (unpatchedNonGlobalParamShortcuts[xDisplay][yDisplay] != kNoParamID) {
 			clip->lastSelectedParamKind = params::Kind::UNPATCHED_SOUND;
 			clip->lastSelectedParamID = unpatchedNonGlobalParamShortcuts[xDisplay][yDisplay];
 		}
+		else if (params::isPatchCableShortcut(xDisplay, yDisplay)) {
+			ParamDescriptor paramDescriptor;
+			params::getPatchCableFromShortcut(xDisplay, yDisplay, &paramDescriptor);
+			clip->lastSelectedParamKind = params::Kind::PATCH_CABLE;
+			clip->lastSelectedParamID = paramDescriptor.data;
+			clip->lastSelectedPatchSource = paramDescriptor.getBottomLevelSource();
+		}
 
-		getLastSelectedNonGlobalParamArrayPosition(clip);
+		if (clip->lastSelectedParamKind != params::Kind::PATCH_CABLE) {
+			getLastSelectedNonGlobalParamArrayPosition(clip);
+		}
 	}
 
 	// if you are in arranger, an audio clip, or a kit clip with affect entire enabled
@@ -2612,7 +2644,14 @@ void AutomationView::handleParameterSelection(Clip* clip, Output* output, Output
 		// don't allow automation of pitch adjust, or sidechain in arranger
 		if (onArrangerView
 		    && ((paramID == params::UNPATCHED_PITCH_ADJUST) || (paramID == params::UNPATCHED_SIDECHAIN_SHAPE)
-		        || (paramID == params::UNPATCHED_SIDECHAIN_VOLUME))) {
+		        || (paramID == params::UNPATCHED_SIDECHAIN_VOLUME)
+		        || (paramID >= params::UNPATCHED_FIRST_ARP_PARAM && paramID <= params::UNPATCHED_LAST_ARP_PARAM)
+		        || (paramID == params::UNPATCHED_ARP_RATE))) {
+			return; // no parameter selected, don't re-render grid;
+		}
+		else if (outputType == OutputType::AUDIO
+		         && ((paramID >= params::UNPATCHED_FIRST_ARP_PARAM && paramID <= params::UNPATCHED_LAST_ARP_PARAM)
+		             || paramID == params::UNPATCHED_ARP_RATE)) {
 			return; // no parameter selected, don't re-render grid;
 		}
 
@@ -2633,6 +2672,15 @@ void AutomationView::handleParameterSelection(Clip* clip, Output* output, Output
 		// if you are in a midi clip and the shortcut is valid, set the current selected ParamID
 		clip->lastSelectedParamID = midiCCShortcutsForAutomation[xDisplay][yDisplay];
 	}
+	// expression params, so sounds or midi/cv, or a single drum
+	else if ((util::one_of(outputType, {OutputType::MIDI_OUT, OutputType::CV, OutputType::SYNTH})
+	          // selected a single sound drum
+	          || ((outputType == OutputType::KIT && !getAffectEntire() && ((Kit*)output)->selectedDrum
+	               && ((Kit*)output)->selectedDrum->type == DrumType::SOUND)))
+	         && params::expressionParamFromShortcut(xDisplay, yDisplay) != kNoParamID) {
+		clip->lastSelectedParamID = params::expressionParamFromShortcut(xDisplay, yDisplay);
+		clip->lastSelectedParamKind = params::Kind::EXPRESSION;
+	}
 
 	else {
 		return; // no parameter selected, don't re-render grid;
@@ -2651,10 +2699,7 @@ void AutomationView::handleParameterSelection(Clip* clip, Output* output, Output
 	resetParameterShortcutBlinking();
 	if (inNoteEditor()) {
 		automationParamType = AutomationParamType::PER_SOUND;
-		resetSelectedNoteRowBlinking();
-		if (padSelectionOn) {
-			initPadSelection();
-		}
+		instrumentClipView.resetSelectedNoteRowBlinking();
 	}
 	blinkShortcuts();
 	if (display->have7SEG()) {
@@ -2676,52 +2721,8 @@ void AutomationView::noteEditPadAction(ModelStackWithNoteRow* modelStackWithNote
                                        InstrumentClip* clip, int32_t x, int32_t y, int32_t velocity,
                                        int32_t effectiveLength, SquareInfo& squareInfo) {
 	if (automationParamType == AutomationParamType::NOTE_VELOCITY) {
-		if (padSelectionOn) {
-			velocityPadSelectionAction(modelStackWithNoteRow, clip, x, y, velocity, squareInfo);
-		}
-		else {
-			velocityEditPadAction(modelStackWithNoteRow, noteRow, clip, x, y, velocity, effectiveLength, squareInfo);
-		}
+		velocityEditPadAction(modelStackWithNoteRow, noteRow, clip, x, y, velocity, effectiveLength, squareInfo);
 	}
-}
-
-// handle's what happens when you select columns in velocity pad selection mode
-void AutomationView::velocityPadSelectionAction(ModelStackWithNoteRow* modelStackWithNoteRow, InstrumentClip* clip,
-                                                int32_t x, int32_t y, int32_t velocity, SquareInfo& squareInfo) {
-
-	if (velocity) {
-		// if selection has changed and note was previously selected, release previous press
-		// if we recorded the previous pad that was pressed
-		if (leftPadSelectedX != kNoSelection && isUIModeActive(UI_MODE_NOTES_PRESSED)) {
-			recordNoteEditPadAction(leftPadSelectedX, 0);
-		}
-
-		// if we selected a new pad, record new press
-		// don't record pad press yet if there are no notes in this square
-		// because recording a pad press for an empty square creates a note, and we don't want that yet
-		// (we'll do that when we try to adjust square velocity)
-		if (leftPadSelectedX != x && squareInfo.numNotes != 0) {
-			// record new note selection
-			recordNoteEditPadAction(x, 1);
-			instrumentClipView.dontDeleteNotesOnDepress();
-		}
-
-		if (leftPadSelectedX != x) {
-			// store new pad selection
-			leftPadSelectedX = x;
-			numNotesSelected = squareInfo.numNotes;
-		}
-		else {
-			// de-select pad selection
-			leftPadSelectedX = kNoSelection;
-			numNotesSelected = 0;
-		}
-
-		// refresh grid and display
-		uiNeedsRendering(this, 0xFFFFFFFF, 0);
-	}
-	selectedPadPressed = velocity;
-	renderDisplay();
 }
 
 // velocity edit pad action
@@ -3090,9 +3091,6 @@ void AutomationView::recordNoteEditPadAction(int32_t x, int32_t velocity) {
 void AutomationView::automationEditPadAction(ModelStackWithAutoParam* modelStackWithParam, Clip* clip, int32_t xDisplay,
                                              int32_t yDisplay, int32_t velocity, int32_t effectiveLength,
                                              int32_t xScroll, int32_t xZoom) {
-	if (padSelectionOn) {
-		selectedPadPressed = velocity;
-	}
 	// If button down
 	if (velocity) {
 		// If this is a automation-length-edit press...
@@ -3381,7 +3379,7 @@ void AutomationView::auditionPadAction(int32_t velocity, int32_t yDisplay, bool 
 	ModelStackWithNoteRow* modelStackWithNoteRowOnCurrentClip =
 	    clip->getNoteRowOnScreen(yDisplay, modelStackWithTimelineCounter);
 
-	Drum* drum = NULL;
+	Drum* drum = nullptr;
 
 	bool selectedDrumChanged = false;
 	bool selectedRowChanged = false;
@@ -3411,7 +3409,7 @@ void AutomationView::auditionPadAction(int32_t velocity, int32_t yDisplay, bool 
 
 	// Or if synth
 	else if (outputType == OutputType::SYNTH) {
-		if (velocity) {
+		if (velocity != 0) {
 			if (getCurrentUI() == &soundEditor && soundEditor.getCurrentMenuItem() == &menu_item::multiRangeMenu) {
 				menu_item::multiRangeMenu.noteOnToChangeRange(clip->getYNoteFromYDisplay(yDisplay, currentSong)
 				                                              + ((SoundInstrument*)output)->transpose);
@@ -3423,7 +3421,7 @@ void AutomationView::auditionPadAction(int32_t velocity, int32_t yDisplay, bool 
 	if (clipIsActiveOnInstrument && playbackHandler.shouldRecordNotesNow() && currentSong->isClipActive(clip)) {
 
 		// Note-on
-		if (velocity) {
+		if (velocity != 0) {
 
 			// If count-in is on, we only got here if it's very nearly finished, so pre-empt that note.
 			// This is basic. For MIDI input, we do this in a couple more cases - see
@@ -3431,18 +3429,21 @@ void AutomationView::auditionPadAction(int32_t velocity, int32_t yDisplay, bool 
 			if (isUIModeActive(UI_MODE_RECORD_COUNT_IN)) {
 				if (isKit) {
 					if (drum) {
-						drum->recordNoteOnEarly(
-						    (velocity == USE_DEFAULT_VELOCITY) ? ((Instrument*)output)->defaultVelocity : velocity,
-						    clip->allowNoteTails(modelStackWithNoteRowOnCurrentClip));
+						drum->recordNoteOnEarly((velocity == USE_DEFAULT_VELOCITY)
+						                            ? (static_cast<Instrument*>(output)->defaultVelocity)
+						                            : velocity,
+						                        clip->allowNoteTails(modelStackWithNoteRowOnCurrentClip));
 					}
 				}
 				else {
 					// NoteRow is allowed to be NULL in this case.
 					int32_t yNote = clip->getYNoteFromYDisplay(yDisplay, currentSong);
-					((MelodicInstrument*)output)
-					    ->earlyNotes.insertElementIfNonePresent(
-					        yNote, ((Instrument*)output)->defaultVelocity,
-					        clip->allowNoteTails(modelStackWithNoteRowOnCurrentClip));
+					static_cast<MelodicInstrument*>(output)->earlyNotes[yNote] = {
+					    .velocity = (velocity == USE_DEFAULT_VELOCITY)
+					                    ? (static_cast<Instrument*>(output)->defaultVelocity)
+					                    : static_cast<uint8_t>(velocity),
+					    .still_active = clip->allowNoteTails(modelStackWithNoteRowOnCurrentClip),
+					};
 				}
 			}
 
@@ -3456,9 +3457,10 @@ void AutomationView::auditionPadAction(int32_t velocity, int32_t yDisplay, bool 
 				}
 
 				if (modelStackWithNoteRowOnCurrentClip->getNoteRowAllowNull()) {
-					clip->recordNoteOn(modelStackWithNoteRowOnCurrentClip, (velocity == USE_DEFAULT_VELOCITY)
-					                                                           ? ((Instrument*)output)->defaultVelocity
-					                                                           : velocity);
+					clip->recordNoteOn(modelStackWithNoteRowOnCurrentClip,
+					                   (velocity == USE_DEFAULT_VELOCITY)
+					                       ? static_cast<Instrument*>(output)->defaultVelocity
+					                       : velocity);
 				}
 			}
 		}
@@ -3493,7 +3495,7 @@ void AutomationView::auditionPadAction(int32_t velocity, int32_t yDisplay, bool 
 		}
 
 		// If note on...
-		if (velocity) {
+		if (velocity != 0) {
 			int32_t velocityToSound = velocity;
 			if (velocityToSound == USE_DEFAULT_VELOCITY) {
 				velocityToSound = ((Instrument*)output)->defaultVelocity;
@@ -3502,10 +3504,9 @@ void AutomationView::auditionPadAction(int32_t velocity, int32_t yDisplay, bool 
 			// Yup, need to do this even if we're going to do a "silent" audition, so pad lights up etc.
 			instrumentClipView.auditionPadIsPressed[yDisplay] = velocityToSound;
 
-			if (noteRowOnActiveClip) {
+			if (noteRowOnActiveClip != nullptr) {
 				// Ensure our auditioning doesn't override a note playing in the sequence
-				if (playbackHandler.isEitherClockActive()
-				    && noteRowOnActiveClip->soundingStatus == STATUS_SEQUENCED_NOTE) {
+				if (playbackHandler.isEitherClockActive() && noteRowOnActiveClip->sequenced) {
 					goto doSilentAudition;
 				}
 			}
@@ -3569,9 +3570,10 @@ doSilentAudition:
 				instrumentClipView.auditionPadIsPressed[yDisplay] = 0;
 				instrumentClipView.lastAuditionedVelocityOnScreen[yDisplay] = 255;
 
-				// Stop the note sounding - but only if a sequenced note isn't in fact being played
-				// here.
-				if (!noteRowOnActiveClip || noteRowOnActiveClip->soundingStatus == STATUS_OFF) {
+				// Stop the note sounding - but only if a sequenced note isn't in fact being played here.
+				// Or if it's drone note, end auditioning to transfer the note's sustain to the sequencer
+				if (!noteRowOnActiveClip || !noteRowOnActiveClip->sequenced
+				    || noteRowOnActiveClip->isDroning(modelStackWithNoteRowOnCurrentClip->getLoopLength())) {
 					instrumentClipView.sendAuditionNote(false, yDisplay, 64, 0);
 				}
 			}
@@ -3592,8 +3594,8 @@ getOut:
 	if (selectedRowChanged || (selectedDrumChanged && (!getAffectEntire() || inNoteEditor()))) {
 		if (inNoteEditor()) {
 			renderDisplay();
-			resetSelectedNoteRowBlinking();
-			blinkSelectedNoteRow(0xFFFFFFFF);
+			instrumentClipView.resetSelectedNoteRowBlinking();
+			instrumentClipView.blinkSelectedNoteRow(0xFFFFFFFF);
 		}
 		else if (selectedDrumChanged) {
 			initParameterSelection();
@@ -3700,30 +3702,10 @@ ActionResult AutomationView::horizontalEncoderAction(int32_t offset) {
 
 	// fine tune note velocity
 	// If holding down notes and nothing else is held down, adjust velocity
-	// or if in pad selection mode, create note or adjust velocity
-	else if (inNoteEditor()
-	         && (isUIModeActiveExclusively(UI_MODE_NOTES_PRESSED)
-	             || (currentUIMode == UI_MODE_NONE && padSelectionOn && leftPadSelectedX != kNoSelection))) {
+	else if (inNoteEditor() && isUIModeActiveExclusively(UI_MODE_NOTES_PRESSED)) {
 		if (automationParamType == AutomationParamType::NOTE_VELOCITY) {
 			if (!instrumentClipView.shouldIgnoreHorizontalScrollKnobActionIfNotAlsoPressedForThisNotePress) {
-				// adjust velocity faster in pad selection mode while holding shift
-				if (padSelectionOn && Buttons::isShiftButtonPressed()) {
-					offset = offset * 5;
-				}
-
-				// if we had selected a pad without any notes in it yet
-				// and we're trying to increase velocity of that pad
-				// then let's create a note first
-				if (padSelectionOn && (offset > 0) && numNotesSelected == 0) {
-					// record pad press
-					// this will create a new note at default velocity
-					recordNoteEditPadAction(leftPadSelectedX, 1);
-					numNotesSelected = 1;
-				}
-				// note exists in the pad selected, so let's adjust its velocity
-				else {
-					instrumentClipView.adjustVelocity(offset);
-				}
+				instrumentClipView.adjustVelocity(offset);
 				renderDisplay(getCurrentInstrument()->defaultVelocity);
 				uiNeedsRendering(this, 0xFFFFFFFF, 0);
 			}
@@ -3879,40 +3861,12 @@ shiftAllColour:
 		if (isUIModeWithinRange(verticalScrollUIModes)) {
 			if ((!instrumentClipView.shouldIgnoreVerticalScrollKnobActionIfNotAlsoPressedForThisNotePress
 			     || (!isUIModeActive(UI_MODE_NOTES_PRESSED) && !isUIModeActive(UI_MODE_AUDITIONING)))
-			    && (!(isUIModeActive(UI_MODE_NOTES_PRESSED) && inNoteEditor() && !padSelectionOn))) {
-				// if we're in the note editor pad selection mode and vertical scrolling,
-				// we want to end any presses first (which will end any note auditioning as well)
-				if (inNoteEditor() && padSelectionOn) {
-					instrumentClipView.endAllEditPadPresses();
-				}
+			    && (!(isUIModeActive(UI_MODE_NOTES_PRESSED) && inNoteEditor()))) {
+				scrollVertical(offset, modelStack);
 
-				scrollVertical(offset);
-
-				// if we're in note editor pad selection mode, scrolling vertically will change note selected
+				// if we're in note editor scrolling vertically will change note selected
 				// so we want to re-render the display to show the updated note
 				if (inNoteEditor()) {
-					// if we're in pad selection mode, we will have de-selected the pad presses above
-					// and now we want to re-instate the pad press for the selected note row
-					// so that we can re-audition the selected note
-					if (padSelectionOn && leftPadSelectedX != kNoSelection) {
-						ModelStackWithNoteRow* modelStackWithNoteRow =
-						    ((InstrumentClip*)clip)
-						        ->getNoteRowOnScreen(instrumentClipView.lastAuditionedYDisplay,
-						                             modelStack); // don't create
-						if (modelStackWithNoteRow->getNoteRowAllowNull()) {
-							NoteRow* noteRow = modelStackWithNoteRow->getNoteRow();
-							int32_t effectiveLength = modelStackWithNoteRow->getLoopLength();
-							SquareInfo squareInfo;
-							noteRow->getSquareInfo(leftPadSelectedX, effectiveLength, squareInfo);
-							numNotesSelected = squareInfo.numNotes;
-
-							if (numNotesSelected != 0) {
-								// select note if there are notes in this square
-								recordNoteEditPadAction(leftPadSelectedX, 1);
-								instrumentClipView.dontDeleteNotesOnDepress();
-							}
-						}
-					}
 					renderDisplay();
 				}
 			}
@@ -3933,15 +3887,19 @@ void AutomationView::potentiallyVerticalScrollToSelectedDrum(InstrumentClip* cli
 		if (noteRow) {
 			int32_t lastAuditionedYDisplayScrolled = instrumentClipView.lastAuditionedYDisplay + clip->yScroll;
 			if (noteRowIndex != lastAuditionedYDisplayScrolled) {
+				char modelStackMemory[MODEL_STACK_MAX_SIZE];
+				ModelStackWithTimelineCounter* modelStack =
+				    currentSong->setupModelStackWithCurrentClip(modelStackMemory);
+
 				int32_t yScrollAdjustment = noteRowIndex - lastAuditionedYDisplayScrolled;
-				scrollVertical(yScrollAdjustment);
+				scrollVertical(yScrollAdjustment, modelStack);
 			}
 		}
 	}
 }
 
 // Not used with Audio Clip Automation View or Arranger Automation View
-ActionResult AutomationView::scrollVertical(int32_t scrollAmount) {
+ActionResult AutomationView::scrollVertical(int32_t scrollAmount, ModelStackWithTimelineCounter* modelStack) {
 	InstrumentClip* clip = getCurrentInstrumentClip();
 	Output* output = clip->output;
 	OutputType outputType = output->type;
@@ -3950,9 +3908,6 @@ ActionResult AutomationView::scrollVertical(int32_t scrollAmount) {
 	int32_t noteRowToSwapWithI;
 
 	bool isKit = outputType == OutputType::KIT;
-
-	char modelStackMemory[MODEL_STACK_MAX_SIZE];
-	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
 
 	// If a Kit...
 	if (isKit) {
@@ -4005,15 +3960,18 @@ ActionResult AutomationView::scrollVertical(int32_t scrollAmount) {
 
 	// Switch off any auditioned notes. But leave on the one whose NoteRow we're moving, if we are
 	for (int32_t yDisplay = 0; yDisplay < kDisplayHeight; yDisplay++) {
-		instrumentClipView.sendAuditionNote(false, yDisplay, 127, 0);
+		if ((instrumentClipView.lastAuditionedVelocityOnScreen[yDisplay] != 255)
+		    && (instrumentClipView.lastAuditionedYDisplay != yDisplay)) {
+			instrumentClipView.sendAuditionNote(false, yDisplay, 127, 0);
 
-		ModelStackWithNoteRow* modelStackWithNoteRow = clip->getNoteRowOnScreen(yDisplay, modelStack);
-		NoteRow* noteRow = modelStackWithNoteRow->getNoteRowAllowNull();
+			ModelStackWithNoteRow* modelStackWithNoteRow = clip->getNoteRowOnScreen(yDisplay, modelStack);
+			NoteRow* noteRow = modelStackWithNoteRow->getNoteRowAllowNull();
 
-		if (noteRow) {
-			// If recording, record a note-off for this NoteRow, if one exists
-			if (playbackHandler.shouldRecordNotesNow() && currentClipIsActive) {
-				clip->recordNoteOff(modelStackWithNoteRow);
+			if (noteRow) {
+				// If recording, record a note-off for this NoteRow, if one exists
+				if (playbackHandler.shouldRecordNotesNow() && currentClipIsActive) {
+					clip->recordNoteOff(modelStackWithNoteRow);
+				}
 			}
 		}
 	}
@@ -4036,8 +3994,7 @@ ActionResult AutomationView::scrollVertical(int32_t scrollAmount) {
 
 			if (!isKit || modelStackWithNoteRow->getNoteRowAllowNull()) {
 
-				if (modelStackWithNoteRow->getNoteRowAllowNull()
-				    && modelStackWithNoteRow->getNoteRow()->soundingStatus == STATUS_SEQUENCED_NOTE) {}
+				if (modelStackWithNoteRow->getNoteRowAllowNull() && modelStackWithNoteRow->getNoteRow()->sequenced) {}
 				else {
 
 					// Record note-on if we're recording
@@ -4073,7 +4030,7 @@ ActionResult AutomationView::scrollVertical(int32_t scrollAmount) {
 					instrumentClipView.drawNoteCode(yDisplay);
 
 					if (isKit) {
-						Drum* newSelectedDrum = NULL;
+						Drum* newSelectedDrum = nullptr;
 						NoteRow* noteRow = clip->getNoteRowOnScreen(yDisplay, currentSong);
 						if (noteRow) {
 							newSelectedDrum = noteRow->drum;
@@ -4139,7 +4096,7 @@ void AutomationView::modEncoderAction(int32_t whichModEncoder, int32_t offset) {
 				return;
 			}
 		}
-		else {
+		else if (inNoteEditor()) {
 			goto followOnAction;
 		}
 	}
@@ -4329,7 +4286,7 @@ void AutomationView::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 
 	// If they want to copy or paste automation...
 	if (Buttons::isButtonPressed(hid::button::LEARN)) {
-		if (on && outputType != OutputType::CV) {
+		if (on) {
 			if (Buttons::isShiftButtonPressed()) {
 				// paste within Automation Editor
 				if (inAutomationEditor()) {
@@ -4385,7 +4342,7 @@ void AutomationView::copyAutomation(ModelStackWithAutoParam* modelStackWithParam
                                     int32_t xZoom) {
 	if (copiedParamAutomation.nodes) {
 		delugeDealloc(copiedParamAutomation.nodes);
-		copiedParamAutomation.nodes = NULL;
+		copiedParamAutomation.nodes = nullptr;
 		copiedParamAutomation.numNodes = 0;
 	}
 
@@ -4503,17 +4460,17 @@ void AutomationView::selectEncoderAction(int8_t offset) {
 	else if (isUIModeActive(UI_MODE_HOLDING_ARRANGEMENT_ROW_AUDITION)) {
 		return;
 	}
-	// edit row or note probability
+	// edit row or note probability or iterance
 	else if (inNoteEditor()) {
-		// only allow adjusting probbaility while holding note
+		// only allow adjusting probability / iterance while holding note
 		if (isUIModeActiveExclusively(UI_MODE_NOTES_PRESSED)) {
-			instrumentClipView.adjustProbability(offset);
+			instrumentClipView.handleProbabilityOrIteranceEditing(offset, false);
 			timeSelectKnobLastReleased = AudioEngine::audioSampleTimer;
 			probabilityChanged = true;
 		}
-		// only allow adjusting row probability while holding audition
+		// only allow adjusting row probability / iterance while holding audition
 		else if (isUIModeActiveExclusively(UI_MODE_AUDITIONING)) {
-			instrumentClipView.setRowProbability(offset);
+			instrumentClipView.handleProbabilityOrIteranceEditing(offset, true);
 			timeSelectKnobLastReleased = AudioEngine::audioSampleTimer;
 			probabilityChanged = true;
 		}
@@ -4590,7 +4547,9 @@ void AutomationView::selectGlobalParam(int32_t offset, Clip* clip) {
 		auto [kind, id] = globalParamsForAutomation[idx];
 		{
 			while ((id == params::UNPATCHED_PITCH_ADJUST || id == params::UNPATCHED_SIDECHAIN_SHAPE
-			        || id == params::UNPATCHED_SIDECHAIN_VOLUME || id == params::UNPATCHED_COMPRESSOR_THRESHOLD)) {
+			        || id == params::UNPATCHED_SIDECHAIN_VOLUME || id == params::UNPATCHED_COMPRESSOR_THRESHOLD
+			        || (id >= params::UNPATCHED_FIRST_ARP_PARAM && id <= params::UNPATCHED_LAST_ARP_PARAM)
+			        || id == params::UNPATCHED_ARP_RATE)) {
 
 				if (offset < 0) {
 					offset -= 1;
@@ -4606,6 +4565,29 @@ void AutomationView::selectGlobalParam(int32_t offset, Clip* clip) {
 		currentSong->lastSelectedParamID = id;
 		currentSong->lastSelectedParamKind = kind;
 		currentSong->lastSelectedParamArrayPosition = idx;
+	}
+	else if (clip->output->type == OutputType::AUDIO) {
+		auto idx = getNextSelectedParamArrayPosition(offset, clip->lastSelectedParamArrayPosition,
+		                                             kNumGlobalParamsForAutomation);
+		auto [kind, id] = globalParamsForAutomation[idx];
+		{
+			while ((id >= params::UNPATCHED_FIRST_ARP_PARAM && id <= params::UNPATCHED_LAST_ARP_PARAM)
+			       || id == params::UNPATCHED_ARP_RATE) {
+
+				if (offset < 0) {
+					offset -= 1;
+				}
+				else if (offset > 0) {
+					offset += 1;
+				}
+				idx = getNextSelectedParamArrayPosition(offset, clip->lastSelectedParamArrayPosition,
+				                                        kNumGlobalParamsForAutomation);
+				id = globalParamsForAutomation[idx].second;
+			}
+		}
+		clip->lastSelectedParamID = id;
+		clip->lastSelectedParamKind = kind;
+		clip->lastSelectedParamArrayPosition = idx;
 	}
 	else {
 		auto idx = getNextSelectedParamArrayPosition(offset, clip->lastSelectedParamArrayPosition,
@@ -4824,7 +4806,9 @@ void AutomationView::getLastSelectedParamShortcut(Clip* clip) {
 				    || (clip->lastSelectedParamKind == params::Kind::UNPATCHED_SOUND
 				        && unpatchedNonGlobalParamShortcuts[x][y] == clip->lastSelectedParamID)
 				    || (clip->lastSelectedParamKind == params::Kind::UNPATCHED_GLOBAL
-				        && unpatchedGlobalParamShortcuts[x][y] == clip->lastSelectedParamID)) {
+				        && unpatchedGlobalParamShortcuts[x][y] == clip->lastSelectedParamID)
+				    || (clip->lastSelectedParamKind == params::Kind::EXPRESSION
+				        && params::expressionParamFromShortcut(x, y) == clip->lastSelectedParamID)) {
 					clip->lastSelectedParamShortcutX = x;
 					clip->lastSelectedParamShortcutY = y;
 					paramShortcutFound = true;
@@ -4961,16 +4945,6 @@ void AutomationView::initPadSelection() {
 	leftPadSelectedX = kNoSelection;
 	rightPadSelectedX = kNoSelection;
 	lastPadSelectedKnobPos = kNoSelection;
-
-	resetPadSelectionShortcutBlinking();
-
-	numNotesSelected = 0;
-	selectedPadPressed = 0;
-
-	// make sure no active presses remain when exiting pad selection mode
-	if (inNoteEditor() && isUIModeActive(UI_MODE_NOTES_PRESSED)) {
-		instrumentClipView.endAllEditPadPresses();
-	}
 
 	resetPadSelectionShortcutBlinking();
 }
@@ -5686,21 +5660,21 @@ void AutomationView::blinkShortcuts() {
 		resetPadSelectionShortcutBlinking();
 	}
 	if (inNoteEditor()) {
-		if (!noteRowBlinking) {
-			blinkSelectedNoteRow();
+		if (!instrumentClipView.noteRowBlinking) {
+			instrumentClipView.blinkSelectedNoteRow();
 		}
 	}
 	else {
-		resetSelectedNoteRowBlinking();
+		instrumentClipView.resetSelectedNoteRowBlinking();
 	}
 }
 
 void AutomationView::resetShortcutBlinking() {
-	memset(soundEditor.sourceShortcutBlinkFrequencies, 255, sizeof(soundEditor.sourceShortcutBlinkFrequencies));
+	soundEditor.resetSourceBlinks();
 	resetParameterShortcutBlinking();
 	resetInterpolationShortcutBlinking();
 	resetPadSelectionShortcutBlinking();
-	resetSelectedNoteRowBlinking();
+	instrumentClipView.resetSelectedNoteRowBlinking();
 }
 
 // created this function to undo any existing parameter shortcut blinking so that it doesn't get
@@ -5735,18 +5709,4 @@ void AutomationView::blinkPadSelectionShortcut() {
 	PadLEDs::flashMainPad(kPadSelectionShortcutX, kPadSelectionShortcutY);
 	uiTimerManager.setTimer(TimerName::PAD_SELECTION_SHORTCUT_BLINK, 3000);
 	padSelectionShortcutBlinking = true;
-}
-
-// used to blink selected noted row when using the velocity or MPE note row view
-void AutomationView::resetSelectedNoteRowBlinking() {
-	uiTimerManager.unsetTimer(TimerName::NOTE_ROW_BLINK);
-	noteRowBlinking = false;
-	noteRowFlashOn = false;
-}
-
-void AutomationView::blinkSelectedNoteRow(int32_t whichMainRows) {
-	noteRowBlinking = true;
-	noteRowFlashOn = !noteRowFlashOn;
-	uiNeedsRendering(this, whichMainRows, 0xFFFFFFFF);
-	uiTimerManager.setTimer(TimerName::NOTE_ROW_BLINK, 180);
 }

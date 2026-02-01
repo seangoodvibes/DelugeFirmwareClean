@@ -25,110 +25,122 @@
 #include "modulation/lfo.h"
 #include "modulation/params/param.h"
 #include "modulation/patch/patcher.h"
+#include <bitset>
+#include <compare>
+#include <memory>
 
 class StereoSample;
-class ModelStackWithVoice;
+class ModelStackWithSoundFlags;
 using namespace deluge;
 class Voice final {
 public:
-	Voice();
-
+	Voice(Sound& sound);
+	~Voice() { setAsUnassigned(nullptr); }
 	Patcher patcher;
 
 	// Stores all oscillator positions and stuff, for each Source within each Unison too
-	VoiceUnisonPart unisonParts[kMaxNumVoicesUnison];
+	std::array<VoiceUnisonPart, kMaxNumVoicesUnison> unisonParts;
 
 	// Stores overall info on each Source (basically just sample memory bounds), for the play-through associated with
 	// this Voice right now.
-	VoiceSamplePlaybackGuide guides[kNumSources];
+	std::array<VoiceSamplePlaybackGuide, kNumSources> guides;
 
-	Sound* assignedToSound;
+	Sound& sound; // This is a reference to the Sound that owns this Voice
 
 	///
 	/// This is just for the *local* params, specific to this Voice only
 	///
-	int32_t paramFinalValues[deluge::modulation::params::LOCAL_LAST];
+	std::array<int32_t, deluge::modulation::params::LOCAL_LAST> paramFinalValues;
 
 	// At the start of this list are local copies of the "global" ones. It's cheaper to copy them here than to pick and
 	// choose where the Patcher looks for them
-	int32_t sourceValues[kNumPatchSources];
+	std::array<int32_t, kNumPatchSources> sourceValues;
 
-	int32_t localExpressionSourceValuesBeforeSmoothing[kNumExpressionDimensions];
+	std::bitset<kNumExpressionDimensions> expressionSourcesCurrentlySmoothing;
+	std::bitset<kNumExpressionDimensions> expressionSourcesFinalValueChanged;
+	std::array<int32_t, kNumExpressionDimensions> localExpressionSourceValuesBeforeSmoothing;
 
-	Envelope envelopes[kNumEnvelopes];
-	LFO lfo;
+	std::array<Envelope, kNumEnvelopes> envelopes;
+	LFO lfo2;
+	LFO lfo4;
 
 	dsp::filter::FilterSet filterSet;
-	int32_t inputCharacteristics[2]; // Contains what used to be called noteCodeBeforeArpeggiation, and fromMIDIChannel
+
+	// Contains what used to be called noteCodeBeforeArpeggiation, and fromMIDIChannel
+	std::array<int32_t, 2> inputCharacteristics;
 	int32_t noteCodeAfterArpeggiation;
 
 	uint32_t portaEnvelopePos;
 	int32_t portaEnvelopeMaxAmplitude;
 
-	uint32_t lastSaturationTanHWorkingValue[2];
+	std::array<uint32_t, 2> lastSaturationTanHWorkingValue;
 
 	int32_t overallOscAmplitudeLastTime;
-	int32_t sourceAmplitudesLastTime[kNumSources];
-	int32_t modulatorAmplitudeLastTime[kNumModulators];
-	uint32_t sourceWaveIndexesLastTime[kNumSources];
+	std::array<int32_t, kNumSources> sourceAmplitudesLastTime;
+	std::array<int32_t, kNumModulators> modulatorAmplitudeLastTime;
+	std::array<uint32_t, kNumSources> sourceWaveIndexesLastTime;
 
 	int32_t filterGainLastTime;
-
 	bool doneFirstRender;
 	bool previouslyIgnoredNoteOff;
-	uint8_t whichExpressionSourcesCurrentlySmoothing;
-	uint8_t whichExpressionSourcesFinalValueChanged;
 
 	uint32_t orderSounded;
 
 	int32_t overrideAmplitudeEnvelopeReleaseRate;
 
-	Voice* nextUnassigned;
+	bool justCreated{false};
 
-	uint32_t getLocalLFOPhaseIncrement();
-	void setAsUnassigned(ModelStackWithVoice* modelStack, bool deletingSong = false);
-	bool render(ModelStackWithVoice* modelStack, int32_t* soundBuffer, int32_t numSamples, bool soundRenderingInStereo,
-	            bool applyingPanAtVoiceLevel, uint32_t sourcesChanged, bool doLPF, bool doHPF,
-	            int32_t externalPitchAdjust);
+	uint32_t getLocalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::params::Local param);
+	void setAsUnassigned(ModelStackWithSoundFlags* modelStack, bool deletingSong = false);
+	bool render(ModelStackWithSoundFlags* modelStack, int32_t* soundBuffer, int32_t numSamples,
+	            bool soundRenderingInStereo, bool applyingPanAtVoiceLevel, uint32_t sourcesChanged, bool doLPF,
+	            bool doHPF, int32_t externalPitchAdjust);
 
-	void calculatePhaseIncrements(ModelStackWithVoice* modelStack);
-	bool sampleZoneChanged(ModelStackWithVoice* modelStack, int32_t s, MarkerType markerType);
-	bool noteOn(ModelStackWithVoice* modelStack, int32_t newNoteCodeBeforeArpeggiation,
+	void calculatePhaseIncrements(ModelStackWithSoundFlags* modelStack);
+	bool sampleZoneChanged(ModelStackWithSoundFlags* modelStack, int32_t s, MarkerType markerType);
+	bool noteOn(ModelStackWithSoundFlags* modelStack, int32_t newNoteCodeBeforeArpeggiation,
 	            int32_t newNoteCodeAfterArpeggiation, uint8_t velocity, uint32_t newSampleSyncLength, int32_t ticksLate,
 	            uint32_t samplesLate, bool resetEnvelopes, int32_t fromMIDIChannel, const int16_t* mpeValues);
-	void noteOff(ModelStackWithVoice* modelStack, bool allowReleaseStage = true);
+	void noteOff(ModelStackWithSoundFlags* modelStack, bool allowReleaseStage = true);
 
-	void randomizeOscPhases(Sound* sound);
-	void changeNoteCode(ModelStackWithVoice* modelStack, int32_t newNoteCodeBeforeArpeggiation,
+	void randomizeOscPhases(const Sound& sound);
+	void changeNoteCode(ModelStackWithSoundFlags* modelStack, int32_t newNoteCodeBeforeArpeggiation,
 	                    int32_t newNoteCodeAfterArpeggiation, int32_t newInputMIDIChannel, const int16_t* newMPEValues);
 	bool hasReleaseStage();
 	void unassignStuff(bool deletingSong);
-	uint32_t getPriorityRating();
-	void expressionEventImmediate(Sound* sound, int32_t voiceLevelValue, int32_t s);
+	[[nodiscard]] uint32_t getPriorityRating() const;
+	void expressionEventImmediate(const Sound& sound, int32_t voiceLevelValue, int32_t s);
 	void expressionEventSmooth(int32_t newValue, int32_t s);
 
 	/// Release immediately with provided release rate
 	/// Returns whether voice should still be left active
-	bool doFastRelease(uint32_t releaseIncrement = 4096);
+	bool doFastRelease(uint32_t releaseIncrement);
 
 	/// Sets envelope to off (will interpolate through this render window).
 	/// Returns whether voice should still be left active
 	bool doImmediateRelease();
 
+	bool forceNormalRelease();
+
+	bool speedUpRelease();
+	bool shouldBeDeleted() { return delete_this_voice_; }
+
+	// This compares based on the priority of two voices
+	[[nodiscard]] std::strong_ordering operator<=>(const Voice& other) const {
+		return this->getPriorityRating() <=> other.getPriorityRating();
+	}
+
 private:
 	// inline int32_t doFM(uint32_t *carrierPhase, uint32_t* lastShiftedPhase, uint32_t carrierPhaseIncrement, uint32_t
 	// phaseShift);
+	bool delete_this_voice_{false};
 
-	void renderOsc(int32_t s, OscType type, int32_t amplitude, int32_t* thisSample, int32_t* bufferEnd,
-	               int32_t numSamples, uint32_t phaseIncrementNow, uint32_t phaseWidth, uint32_t* thisPhase,
-	               bool applyAmplitude, int32_t amplitudeIncrement, bool doOscSync, uint32_t resetterPhase,
-	               uint32_t resetterPhaseIncrement, uint32_t retriggerPhase, int32_t waveIndexIncrement);
-	void renderBasicSource(Sound* sound, ParamManagerForTimeline* paramManager, int32_t s, int32_t* oscBuffer,
+	void renderBasicSource(Sound& sound, ParamManagerForTimeline* paramManager, int32_t s, int32_t* oscBuffer,
 	                       int32_t numSamples, bool stereoBuffer, int32_t sourceAmplitude,
 	                       bool* unisonPartBecameInactive, int32_t overallPitchAdjust, bool doOscSync,
 	                       uint32_t* oscSyncPos, uint32_t* oscSyncPhaseIncrements, int32_t amplitudeIncrement,
 	                       uint32_t* getPhaseIncrements, bool getOutAfterPhaseIncrements, int32_t waveIndexIncrement);
-	bool adjustPitch(uint32_t* phaseIncrement, int32_t adjustment);
+	static bool adjustPitch(uint32_t& phaseIncrement, int32_t adjustment);
 
 	void renderSineWaveWithFeedback(int32_t* thisSample, int32_t numSamples, uint32_t* phase, int32_t amplitude,
 	                                uint32_t phaseIncrement, int32_t feedbackAmount, int32_t* lastFeedbackValue,
@@ -139,7 +151,7 @@ private:
 	void renderFMWithFeedbackAdd(int32_t* thisSample, int32_t numSamples, int32_t* fmBuffer, uint32_t* phase,
 	                             int32_t amplitude, uint32_t phaseIncrement, int32_t feedbackAmount,
 	                             int32_t* lastFeedbackValue, int32_t amplitudeIncrement);
-	bool areAllUnisonPartsInactive(ModelStackWithVoice* modelStackWithVoice);
-	void setupPorta(Sound* sound);
-	int32_t combineExpressionValues(Sound* sound, int32_t whichExpressionDimension);
+	bool areAllUnisonPartsInactive(ModelStackWithSoundFlags& modelStack) const;
+	void setupPorta(const Sound& sound);
+	int32_t combineExpressionValues(const Sound& sound, int32_t expressionDimension) const;
 };

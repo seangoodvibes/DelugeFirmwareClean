@@ -23,20 +23,24 @@
 #include "storage/audio/audio_file.h"
 #include "util/container/array/ordered_resizeable_array.h"
 #include "util/container/array/ordered_resizeable_array_with_multi_word_key.h"
+#include "util/fixedpoint.h"
 #include "util/functions.h"
+#include <bit>
+#include <cstdint>
 
 #define SAMPLE_DO_LOCKS (ALPHA_OR_BETA_VERSION)
 
-#define RAW_DATA_FINE 0
-#define RAW_DATA_FLOAT 1
-#define RAW_DATA_UNSIGNED_8 2
-#define RAW_DATA_ENDIANNESS_WRONG_16 3
-#define RAW_DATA_ENDIANNESS_WRONG_24 4
-#define RAW_DATA_ENDIANNESS_WRONG_32 5
+enum class RawDataFormat : uint8_t {
+	NATIVE = 0,
+	FLOAT = 1,
+	UNSIGNED_8 = 2,
+	ENDIANNESS_WRONG_16 = 3,
+	ENDIANNESS_WRONG_24 = 4,
+	ENDIANNESS_WRONG_32 = 5,
+};
 
-#define MIDI_NOTE_UNSET -999
-#define MIDI_NOTE_ERROR -1000
-
+const float MIDI_NOTE_UNSET = (-999);
+const float MIDI_NOTE_ERROR = (-1000);
 class LoadedSamplePosReason;
 class SampleCache;
 class MultisampleRange;
@@ -46,7 +50,7 @@ class SampleHolder;
 class Sample final : public AudioFile {
 public:
 	Sample();
-	~Sample();
+	~Sample() override;
 
 	void workOutBitMask();
 	Error initialize(int32_t numClusters);
@@ -71,33 +75,43 @@ public:
 	int32_t getMaxPeakFromZero();
 	int32_t getFoundValueCentrePoint();
 	int32_t getValueSpan();
-	void finalizeAfterLoad(uint32_t fileSize);
+	void finalizeAfterLoad(uint32_t fileSize) override;
 
-	inline void convertOneData(int32_t* value) {
-		// Floating point
-		if (rawDataFormat == RAW_DATA_FLOAT)
-			convertFloatToIntAtMemoryLocation((uint32_t*)value);
+	// Floating point
+	[[nodiscard]] q31_t convertToNative(float value) const { return q31_from_float(value); }
 
-		// Or endianness swap
-		else if (rawDataFormat == RAW_DATA_ENDIANNESS_WRONG_32) {
-			*value = swapEndianness32(*value);
+	[[nodiscard]] q31_t convertToNative(int32_t value) const {
+		switch (rawDataFormat) {
+		case RawDataFormat::FLOAT:
+			return q31_from_float(std::bit_cast<float>(value));
+
+		case RawDataFormat::ENDIANNESS_WRONG_32: // Or endianness swap
+			return swapEndianness32(value);
+
+		case RawDataFormat::ENDIANNESS_WRONG_16:
+			return swapEndianness2x16(value);
+
+		case RawDataFormat::UNSIGNED_8:
+			return value ^ 0x80808080;
+
+		case RawDataFormat::ENDIANNESS_WRONG_24:
+			// handled by caller
+			[[fallthrough]];
+
+		case RawDataFormat::NATIVE:
+			// nothing to be done
+			break;
 		}
-
-		else if (rawDataFormat == RAW_DATA_ENDIANNESS_WRONG_16) {
-			*value = swapEndianness2x16(*value);
-		}
-
-		else if (rawDataFormat == RAW_DATA_UNSIGNED_8) {
-			*value ^= 0x80808080;
-		}
+		return value;
 	}
 
 	String tempFilePathForRecording;
-	uint8_t byteDepth;
-	uint32_t sampleRate;
+	uint8_t byteDepth{0};
+	uint32_t sampleRate{44100};
 	uint32_t audioDataStartPosBytes; // That is, the offset from the start of the WAV file
 	uint64_t audioDataLengthBytes;
-	uint32_t bitMask;
+	uint32_t bitMask{0};
+	bool audioStartDetected;
 
 	uint64_t lengthInSamples;
 
@@ -107,13 +121,13 @@ public:
 
 	float midiNoteFromFile; // -1 means none
 
-	uint8_t rawDataFormat;
+	RawDataFormat rawDataFormat;
 
-	bool unloadable; // Only gets set to true if user has re-inserted the card and the sample appears to have been
-	                 // deleted / moved / modified
-	bool unplayable;
+	bool unloadable{false}; // Only gets set to true if user has re-inserted the card and the sample appears to have
+	                        // been deleted / moved / modified
+	bool unplayable{false};
 	bool partOfFolderBeingLoaded;
-	bool fileExplicitlySpecifiesSelfAsWaveTable;
+	bool fileExplicitlySpecifiesSelfAsWaveTable{false};
 
 #if SAMPLE_DO_LOCKS
 	bool lock;
@@ -127,22 +141,26 @@ public:
 
 	OrderedResizeableArrayWithMultiWordKey caches;
 
-	uint8_t* percCacheMemory[2];                          // One for each play-direction: 0=forwards; 1=reversed
+	uint8_t* percCacheMemory[2]{nullptr, nullptr};        // One for each play-direction: 0=forwards; 1=reversed
 	OrderedResizeableArrayWith32bitKey percCacheZones[2]; // One for each play-direction: 0=forwards; 1=reversed
 
-	Cluster** percCacheClusters[2]; // One for each play-direction: 0=forwards; 1=reversed
-	int32_t numPercCacheClusters;
+	Cluster** percCacheClusters[2]{nullptr, nullptr}; // One for each play-direction: 0=forwards; 1=reversed
+	int32_t numPercCacheClusters{};
 
 	int32_t beginningOffsetForPitchDetection;
 	bool beginningOffsetForPitchDetectionFound;
 
-	uint32_t waveTableCycleSize; // In case this later gets used for a WaveTable
+	uint32_t waveTableCycleSize{0}; // In case this later gets used for a WaveTable
 
 	SampleClusterArray clusters;
 
+	// Stealable Implementation
+	bool mayBeStolen(void* thingNotToStealFrom = nullptr) override;
+	void steal(char const* errorCode) override;
+
 protected:
 #if ALPHA_OR_BETA_VERSION
-	void numReasonsDecreasedToZero(char const* errorCode);
+	void numReasonsDecreasedToZero(char const* errorCode) override;
 #endif
 
 private:

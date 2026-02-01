@@ -18,6 +18,7 @@
 #include "model/action/action_logger.h"
 #include "definitions_cxx.hpp"
 #include "gui/ui/keyboard/keyboard_screen.h"
+#include "gui/ui/load/load_pattern_ui.h"
 #include "gui/ui/ui.h"
 #include "gui/views/arranger_view.h"
 #include "gui/views/audio_clip_view.h"
@@ -55,8 +56,8 @@
 ActionLogger actionLogger{};
 
 ActionLogger::ActionLogger() {
-	firstAction[BEFORE] = NULL;
-	firstAction[AFTER] = NULL;
+	firstAction[BEFORE] = nullptr;
+	firstAction[AFTER] = nullptr;
 }
 
 void ActionLogger::deleteLastActionIfEmpty() {
@@ -90,20 +91,24 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 	deleteLog(AFTER);
 
 	// If not on a View, not allowed!
-	// Exception for performanceSessionView where the view can interact with soundEditor UI
-	if ((getCurrentUI() != getRootUI()) && (getRootUI() != &performanceSessionView)) {
-		return NULL;
+	// Exception for sound editor note editor UI which can edit notes on the grid
+	// Exception for sound editor note row editor UI which can edit note rows on the grid
+	// Exception for loadPatternUI which does edit note rows on the grid
+	if ((getCurrentUI() != getRootUI())
+	    && (!(getCurrentUI() == &soundEditor && (soundEditor.inNoteEditor() || soundEditor.inNoteRowEditor())))
+	    && (getCurrentUI() != &loadPatternUI)) {
+		return nullptr;
 	}
 
 	Action* newAction;
 
 	// If recording arrangement...
 	if (playbackHandler.recording == RecordingMode::ARRANGEMENT) {
-		return NULL;
+		return nullptr;
 
 		// If there's no action for that, we're really screwed, we'd better get out
 		if (!firstAction[BEFORE] || firstAction[BEFORE]->type != ActionType::ARRANGEMENT_RECORD) {
-			return NULL;
+			return nullptr;
 		}
 
 		// Only a couple of kinds of new actions are allowed to add to that action
@@ -113,7 +118,7 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 
 		// Otherwise, not allowed
 		else {
-			return NULL;
+			return nullptr;
 		}
 	}
 
@@ -141,7 +146,7 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 
 		if (!actionMemory) {
 			D_PRINTLN("no ram to create new Action");
-			return NULL;
+			return nullptr;
 		}
 
 		// Store states of every Clip in existence
@@ -153,7 +158,7 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 
 		if (!clipStates) {
 			delugeDealloc(actionMemory);
-			return NULL;
+			return nullptr;
 		}
 
 		newAction = new (actionMemory) Action(newActionType);
@@ -205,7 +210,7 @@ void ActionLogger::updateAction(Action* newAction) {
 		    != currentSong->sessionClips.getNumElements() + currentSong->arrangementOnlyClips.getNumElements()) {
 			newAction->numClipStates = 0;
 			delugeDealloc(newAction->clipStates);
-			newAction->clipStates = NULL;
+			newAction->clipStates = nullptr;
 			D_PRINTLN("discarded clip states");
 		}
 

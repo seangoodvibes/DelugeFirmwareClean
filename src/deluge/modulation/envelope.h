@@ -34,18 +34,19 @@ public:
 	int32_t lastValuePreCurrentStage;
 	uint32_t timeEnteredState;
 	bool ignoredNoteOff;
-	uint32_t fastReleaseIncrement{4096};
+	uint32_t fastReleaseIncrement{1024};
 	int32_t noteOn(bool directlyToDecay);
 	int32_t noteOn(uint8_t envelopeIndex, Sound* sound, Voice* voice);
 	void noteOff(uint8_t envelopeIndex, Sound* sound, ParamManagerForTimeline* paramManager);
 	int32_t render(uint32_t numSamples, uint32_t attack, uint32_t decay, uint32_t sustain, uint32_t release,
 	               const uint16_t* releaseTable);
 	void unconditionalRelease(EnvelopeStage typeOfRelease = EnvelopeStage::RELEASE,
-	                          uint32_t newFastReleaseIncrement = 4096);
+	                          uint32_t newFastReleaseIncrement = SOFT_CULL_INCREMENT);
 	void unconditionalOff();
 	void resumeAttack(int32_t oldLastValue);
 	void resetTimeEntered();
 
 private:
 	void setState(EnvelopeStage newState);
+	int32_t smoothedSustain{0};
 };

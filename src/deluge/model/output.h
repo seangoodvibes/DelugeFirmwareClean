@@ -38,10 +38,9 @@ class GlobalEffectableForClip;
 class ModelStack;
 class ModelStackWithTimelineCounter;
 class ModelStackWithAutoParam;
-class MIDIDevice;
+class MIDICable;
 class LearnedMIDI;
 class ParamManager;
-class StorageManager;
 class Serializer;
 class Deserializer;
 
@@ -83,6 +82,8 @@ class Output {
 public:
 	Output(OutputType newType);
 	virtual ~Output();
+	virtual bool matchesPreset(OutputType otherType, int32_t channel, int32_t channelSuffix, char const* otherName,
+	                           char const* dirPath) = 0;
 
 	ClipInstanceVector clipInstances;
 	[[nodiscard]] Clip* getActiveClip() const;
@@ -111,9 +112,9 @@ public:
 
 	// reverbAmountAdjust has "1" as 67108864
 	// Only gets called if there's an activeClip
-	virtual void renderOutput(ModelStack* modelStack, StereoSample* startPos, StereoSample* endPos, int32_t numSamples,
-	                          int32_t* reverbBuffer, int32_t reverbAmountAdjust, int32_t sideChainHitPending,
-	                          bool shouldLimitDelayFeedback, bool isClipActive) = 0;
+	virtual void renderOutput(ModelStack* modelStack, std::span<StereoSample> outputBuffer, int32_t* reverbBuffer,
+	                          int32_t reverbAmountAdjust, int32_t sideChainHitPending, bool shouldLimitDelayFeedback,
+	                          bool isClipActive) = 0;
 
 	virtual void setupWithoutActiveClip(ModelStack* modelStack);
 	virtual bool setActiveClip(
@@ -139,12 +140,12 @@ public:
 	Clip* getClipFromName(String* name);
 
 	/// Pitch bend is available in the mod matrix as X and shouldn't be learned to params anymore (post 4.0)
-	virtual bool offerReceivedPitchBendToLearnedParams(MIDIDevice* fromDevice, uint8_t channel, uint8_t data1,
-	                                                   uint8_t data2, ModelStackWithTimelineCounter* modelStack) {
+	virtual bool offerReceivedPitchBendToLearnedParams(MIDICable& cable, uint8_t channel, uint8_t data1, uint8_t data2,
+	                                                   ModelStackWithTimelineCounter* modelStack) {
 		return false;
 	} // A TimelineCounter is required
-	virtual void offerReceivedCCToLearnedParams(MIDIDevice* fromDevice, uint8_t channel, uint8_t ccNumber,
-	                                            uint8_t value, ModelStackWithTimelineCounter* modelStack) {
+	virtual void offerReceivedCCToLearnedParams(MIDICable& cable, uint8_t channel, uint8_t ccNumber, uint8_t value,
+	                                            ModelStackWithTimelineCounter* modelStack) {
 	} // A TimelineCounter is required
 	virtual int32_t doTickForwardForArp(ModelStack* modelStack, int32_t currentPos) { return 2147483647; }
 	void endAnyArrangementRecording(Song* song, int32_t actualEndPos, uint32_t timeRemainder);
@@ -154,7 +155,7 @@ public:
 	virtual Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos);
 
 	virtual bool readTagFromFile(Deserializer& reader, char const* tagName);
-	void writeToFile(StorageManager& bdsm, Clip* clipForSavingOutputOnly, Song* song);
+	void writeToFile(Clip* clipForSavingOutputOnly, Song* song);
 	virtual bool writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly,
 	                             Song* song); // Returns true if it's ended the opening tag and gone into the sub-tags
 
@@ -162,9 +163,9 @@ public:
 	virtual void loadCrucialAudioFilesOnly() {} // Caller must check that there is an activeClip.
 
 	// No activeClip needed. Call anytime the Instrument comes into existence on the main list thing
-	virtual void resyncLFOs(){};
+	virtual void resyncLFOs() {};
 
-	virtual void sendMIDIPGM(){};
+	virtual void sendMIDIPGM() {};
 	virtual void deleteBackedUpParamManagers(Song* song) {}
 	virtual void prepareForHibernationOrDeletion() {}
 
@@ -173,20 +174,18 @@ public:
 
 	virtual char const* getNameXMLTag() { return "name"; }
 
-	virtual void offerReceivedNote(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDIDevice* fromDevice,
+	virtual void offerReceivedNote(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDICable& cable,
 	                               bool on, int32_t channel, int32_t note, int32_t velocity, bool shouldRecordNotes,
 	                               bool* doingMidiThru) {}
-	virtual void offerReceivedPitchBend(ModelStackWithTimelineCounter* modelStackWithTimelineCounter,
-	                                    MIDIDevice* fromDevice, uint8_t channel, uint8_t data1, uint8_t data2,
-	                                    bool* doingMidiThru) {}
-	virtual void offerReceivedCC(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDIDevice* fromDevice,
+	virtual void offerReceivedPitchBend(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDICable& cable,
+	                                    uint8_t channel, uint8_t data1, uint8_t data2, bool* doingMidiThru) {}
+	virtual void offerReceivedCC(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDICable& cable,
 	                             uint8_t channel, uint8_t ccNumber, uint8_t value, bool* doingMidiThru) {}
-	virtual void offerReceivedAftertouch(ModelStackWithTimelineCounter* modelStackWithTimelineCounter,
-	                                     MIDIDevice* fromDevice, int32_t channel, int32_t value, int32_t noteCode,
-	                                     bool* doingMidiThru) {}
+	virtual void offerReceivedAftertouch(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, MIDICable& cable,
+	                                     int32_t channel, int32_t value, int32_t noteCode, bool* doingMidiThru) {}
 
 	virtual void stopAnyAuditioning(ModelStack* modelStack) {}
-	virtual void offerBendRangeUpdate(ModelStack* modelStack, MIDIDevice* device, int32_t channelOrZone,
+	virtual void offerBendRangeUpdate(ModelStack* modelStack, MIDICable& cable, int32_t channelOrZone,
 	                                  int32_t whichBendRange, int32_t bendSemitones) {}
 
 	// Arrangement stuff

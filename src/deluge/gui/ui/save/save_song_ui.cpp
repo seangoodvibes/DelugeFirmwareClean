@@ -29,8 +29,10 @@
 #include "storage/audio/audio_file_manager.h"
 #include "storage/flash_storage.h"
 #include "storage/storage_manager.h"
+#include "storage/wave_table/wave_table.h"
 #include "util/functions.h"
-#include <string.h>
+#include "util/try.h"
+#include <cstring>
 
 extern "C" {
 #include "fatfs/ff.h"
@@ -67,7 +69,12 @@ doReturnFalse:
 	String searchFilename;
 	searchFilename.set(&currentSong->name);
 	if (!searchFilename.isEmpty()) {
-		error = searchFilename.concatenate(".XML");
+		if (writeJsonFlag) {
+			error = searchFilename.concatenate(".Json");
+		}
+		else {
+			error = searchFilename.concatenate(".XML");
+		}
 		if (error != Error::NONE) {
 gotError:
 			display->displayError(error);
@@ -107,7 +114,7 @@ void SaveSongUI::focusRegained() {
 	return SaveUI::focusRegained();
 }
 
-bool SaveSongUI::performSave(StorageManager& bdsm, bool mayOverwrite) {
+bool SaveSongUI::performSave(bool mayOverwrite) {
 
 	if (ALPHA_OR_BETA_VERSION && currentlyAccessingCard) {
 		FREEZE_WITH_ERROR("E316");
@@ -129,7 +136,7 @@ gotError:
 		return false;
 	}
 
-	bool fileAlreadyExisted = bdsm.fileExists(filePath.get());
+	bool fileAlreadyExisted = StorageManager::fileExists(filePath.get());
 
 	if (!mayOverwrite && fileAlreadyExisted) {
 		context_menu::overwriteFile.currentSaveUI = this;
@@ -160,11 +167,12 @@ gotError:
 		goto gotError;
 	}
 
-	error =
-	    audioFileManager.setupAlternateAudioFileDir(&newSongAlternatePath, currentDir.get(), &filenameWithoutExtension);
-	if (error != Error::NONE) {
-		goto gotError;
-	}
+	D_TRY_CATCH(
+	    audioFileManager.setupAlternateAudioFileDir(newSongAlternatePath, currentDir.get(), filenameWithoutExtension),
+	    local_error, {
+		    error = local_error;
+		    goto gotError;
+	    });
 	error = newSongAlternatePath.concatenate("/");
 	if (error != Error::NONE) {
 		goto gotError;
@@ -174,27 +182,25 @@ gotError:
 	bool anyErrorMovingTempFiles = false;
 
 	// Go through each AudioFile we have a record of in RAM.
-	for (int32_t i = 0; i < audioFileManager.audioFiles.getNumElements(); i++) {
-		AudioFile* audioFile = (AudioFile*)audioFileManager.audioFiles.getElement(i);
-
+	auto saveAudioFile = [&](AudioFile* audioFile) {
 		// If this AudioFile is used in this Song...
 		if (audioFile->numReasonsToBeLoaded) {
 
 			if (audioFile->type == AudioFileType::SAMPLE) {
+				Sample& sample = *static_cast<Sample*>(audioFile);
 				// If this is a recording which still exists at its temporary location, move the file
-				if (!((Sample*)audioFile)->tempFilePathForRecording.isEmpty()) {
-					bdsm.buildPathToFile(audioFile->filePath.get());
-					FRESULT result =
-					    f_rename(((Sample*)audioFile)->tempFilePathForRecording.get(), audioFile->filePath.get());
+				if (!sample.tempFilePathForRecording.isEmpty()) {
+					StorageManager::buildPathToFile(audioFile->filePath.get());
+					FRESULT result = f_rename(sample.tempFilePathForRecording.get(), audioFile->filePath.get());
 					if (result == FR_OK) {
-						((Sample*)audioFile)->tempFilePathForRecording.clear();
+						sample.tempFilePathForRecording.clear();
 					}
 					else {
 						// We at least need to warn the user that although the main file save was (hopefully soon to be)
 						// successful, something's gone wrong
 						anyErrorMovingTempFiles = true;
-						D_PRINTLN("rename failed.  %d %s %s", result,
-						          ((Sample*)audioFile)->tempFilePathForRecording.get(), audioFile->filePath.get());
+						D_PRINTLN("rename failed.  %d %s %s", result, sample.tempFilePathForRecording.get(),
+						          audioFile->filePath.get());
 					}
 				}
 			}
@@ -209,7 +215,7 @@ gotError:
 				if (collectingSamples && !audioFile->loadedFromAlternatePath.isEmpty()) {
 					if (currentDir.equalsCaseIrrespective(&currentSong->dirPath)) {
 						if (enteredText.equalsCaseIrrespective(&currentSong->name)) {
-							continue;
+							return true;
 						}
 					}
 				}
@@ -236,11 +242,17 @@ gotError:
 				// converted
 
 				// Open file to read
-				FRESULT result = f_open(&fileSystemStuff.currentFile, sourceFilePath, FA_READ);
+				FRESULT result = FRESULT::FR_OK;
+				// this is just blind copying to move samples to/from the song folder. The serializer is being used for
+				// the song file write so use the deserializer
+				result = f_open(&activeDeserializer->readFIL, sourceFilePath, FA_READ);
+
 				if (result != FR_OK) {
 					D_PRINTLN("open fail %s", sourceFilePath);
 					error = Error::UNSPECIFIED;
-					goto gotError;
+					display->removeLoadingAnimation();
+					display->displayError(error);
+					return false;
 				}
 
 				char const* destFilePath;
@@ -303,13 +315,15 @@ gotError:
 					// Normally, the filePath will be in the SAMPLES folder, which our name-condensing system was
 					// designed for...
 					if (!memcasecmp(audioFile->filePath.get(), "SAMPLES/", 8)) {
-						error = audioFileManager.setupAlternateAudioFilePath(&newSongAlternatePath, dirPathLengthNew,
-						                                                     &audioFile->filePath);
-						if (error != Error::NONE) {
-failAfterOpeningSourceFile:
-							f_close(&fileSystemStuff.currentFile); // Close source file
-							goto gotError;
-						}
+						D_TRY_CATCH(audioFileManager.setupAlternateAudioFilePath(newSongAlternatePath, dirPathLengthNew,
+						                                                         audioFile->filePath),
+						            local_error, {
+							            error = local_error;
+							            activeDeserializer->closeWriter();
+							            display->removeLoadingAnimation();
+							            display->displayError(error);
+							            return false;
+						            });
 					}
 
 					// Or, if it wasn't in the SAMPLES folder, e.g. if it was in a dedicated SYNTH folder, then we have
@@ -318,7 +332,10 @@ failAfterOpeningSourceFile:
 						char const* fileName = getFileNameFromEndOfPath(audioFile->filePath.get());
 						error = newSongAlternatePath.concatenateAtPos(fileName, dirPathLengthNew);
 						if (error != Error::NONE) {
-							goto failAfterOpeningSourceFile;
+							activeDeserializer->closeWriter();
+							display->removeLoadingAnimation();
+							display->displayError(error);
+							return false;
 						}
 					}
 
@@ -333,7 +350,7 @@ failAfterOpeningSourceFile:
 				}
 
 				// Create file to write
-				auto created = bdsm.createFile(destFilePath, false);
+				auto created = StorageManager::createFile(destFilePath, false);
 				if (!created) {
 					if (created.error() == Error::FILE_ALREADY_EXISTS) {
 						// No problem - the audio file was already there from
@@ -341,7 +358,10 @@ failAfterOpeningSourceFile:
 					}
 					else {
 						error = created.error();
-						goto failAfterOpeningSourceFile;
+						activeDeserializer->closeWriter();
+						display->removeLoadingAnimation();
+						display->displayError(error);
+						return false;
 					}
 				}
 
@@ -351,31 +371,38 @@ failAfterOpeningSourceFile:
 					// Copy
 					while (true) {
 						UINT bytesRead;
-						result = f_read(&fileSystemStuff.currentFile, smDeserializer.fileClusterBuffer,
-						                audioFileManager.clusterSize, &bytesRead);
+						result = f_read(&activeDeserializer->readFIL, activeDeserializer->fileClusterBuffer,
+						                Cluster::size, &bytesRead);
 						if (result) {
 							D_PRINTLN("read fail");
-fail3:
 							error = Error::UNSPECIFIED;
-							goto failAfterOpeningSourceFile;
+							activeDeserializer->closeWriter();
+							display->removeLoadingAnimation();
+							display->displayError(error);
+							return false;
 						}
 						if (!bytesRead) {
 							break; // Stop, on rare case where file ended right at end of last cluster
 						}
 
-						auto written = created.value().write({(std::byte*)smDeserializer.fileClusterBuffer, bytesRead});
+						auto written =
+						    created.value().write({(std::byte*)activeDeserializer->fileClusterBuffer, bytesRead});
 						if (!written || written.value() != bytesRead) {
 							D_PRINTLN("write fail %d", result);
-							goto fail3;
+							error = Error::UNSPECIFIED;
+							activeDeserializer->closeWriter();
+							display->removeLoadingAnimation();
+							display->displayError(error);
+							return false;
 						}
 
-						if (bytesRead < audioFileManager.clusterSize) {
+						if (bytesRead < Cluster::size) {
 							break; // Stop - file clearly ended part-way through cluster
 						}
 					}
 				}
 
-				f_close(&fileSystemStuff.currentFile); // Close source file
+				activeDeserializer->closeWriter(); // Close source file
 
 				// Write has succeeded. We can mark it as existing in its normal main location (e.g. in the SAMPLES
 				// folder). Unless we were collection media, in which case it won't be there - it'll be in the new
@@ -384,6 +411,19 @@ fail3:
 					audioFile->loadedFromAlternatePath.clear();
 				}
 			}
+		}
+		return true;
+	};
+
+	for (Sample* sample : audioFileManager.sampleFiles | std::views::values) {
+		if (!saveAudioFile(sample)) {
+			return false;
+		}
+	}
+
+	for (WaveTable* wavetable : audioFileManager.wavetableFiles | std::views::values) {
+		if (!saveAudioFile(wavetable)) {
+			return false;
 		}
 	}
 
@@ -403,12 +443,17 @@ fail3:
 			if (error != Error::NONE) {
 				goto gotError;
 			}
-			error = filePathDuringWrite.concatenate(".XML");
+			if (writeJsonFlag) {
+				error = filePathDuringWrite.concatenate(".Json");
+			}
+			else {
+				error = filePathDuringWrite.concatenate(".XML");
+			}
 			if (error != Error::NONE) {
 				goto gotError;
 			}
 
-			if (!bdsm.fileExists(filePathDuringWrite.get())) {
+			if (!StorageManager::fileExists(filePathDuringWrite.get())) {
 				break;
 			}
 
@@ -421,19 +466,28 @@ fail3:
 
 	D_PRINTLN("creating:  %s", filePathDuringWrite.get());
 
-	// Write the actual song file
-	error = bdsm.createXMLFile(filePathDuringWrite.get(), smSerializer, false, false);
-	if (error != Error::NONE) {
-		goto gotError;
+	if (writeJsonFlag) {
+		// Write the actual song file
+		error = StorageManager::createJsonFile(filePathDuringWrite.get(), smJsonSerializer, false, false);
+		if (error != Error::NONE) {
+			goto gotError;
+		}
+	}
+	else {
+		error = StorageManager::createXMLFile(filePathDuringWrite.get(), smSerializer, false, false);
+		if (error != Error::NONE) {
+			goto gotError;
+		}
 	}
 
 	// (Sept 2019) - it seems a crash sometimes occurs sometime after this point. A 0-byte file gets created. Could be
 	// for either overwriting or not.
 
-	currentSong->writeToFile(bdsm);
+	currentSong->writeToFile();
 
-	error = smSerializer.closeFileAfterWriting(filePathDuringWrite.get(),
-	                                           "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<song\n", "\n</song>\n");
+	error = GetSerializer().closeFileAfterWriting(
+	    filePathDuringWrite.get(),
+	    writeJsonFlag ? "{\"song\": {\n" : "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<song\n", "\n</song>\n");
 	if (error != Error::NONE) {
 		goto gotError;
 	}
@@ -465,10 +519,10 @@ cardError:
 	currentSong->dirPath.set(&currentDir);
 
 	if (FlashStorage::defaultStartupSongMode == StartupSongMode::LASTSAVED) {
-		runtimeFeatureSettings.writeSettingsToFile(bdsm);
+		runtimeFeatureSettings.writeSettingsToFile();
 	}
 	// While we're at it, save MIDI devices if there's anything new to save.
-	MIDIDeviceManager::writeDevicesToFile(bdsm);
+	MIDIDeviceManager::writeDevicesToFile();
 
 	close();
 	return true;
